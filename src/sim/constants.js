@@ -61,6 +61,37 @@ export const CLUBS = [
   { id: 'orcas',   name: 'Auckland Orcas',     short: 'AKL', city: 'Auckland',    primary: 0x14181f, secondary: 0x8fd8ff, accent: 0x000000 },
 ];
 
+// Competitions you can play a run through. `format` only changes the framing
+// (a three-match test series reads differently to a knockout) — every one of
+// them is played with the same rules engine.
+export const COMPETITIONS = [
+  { id: 'twc',           name: 'Touch World Cup',                                              short: 'WORLD CUP',        format: 'league', rounds: 4, tag: 'International', tone: '#1f6feb' },
+  { id: 'ott-open',      name: 'Open Trans-Tasman (OTT) Test Series',                          short: 'OTT SERIES',       format: 'series', rounds: 3, tag: 'International', tone: '#c8102e' },
+  { id: 'ott-masters',   name: 'Masters Trans-Tasman Test Series',                             short: 'MASTERS',          format: 'series', rounds: 3, tag: 'Masters',       tone: '#8c1d2f' },
+  { id: 'ap-opens',      name: 'Asia Pacific Opens Touch Cup',                                 short: 'AP OPENS',         format: 'cup',    rounds: 3, tag: 'Asia Pacific',  tone: '#0e7c66' },
+  { id: 'apytc',         name: 'Asia Pacific Youth Touch Cup (APYTC)',                         short: 'APYTC',            format: 'cup',    rounds: 3, tag: 'Youth',         tone: '#12a37f' },
+  { id: 'ap-seniors',    name: 'Asia Pacific Seniors Touch Cup',                               short: 'AP SENIORS',       format: 'cup',    rounds: 3, tag: 'Seniors',       tone: '#0b5f4e' },
+  { id: 'nrl-touch',     name: 'NRL Touch Premiership',                                        short: 'PREMIERSHIP',      format: 'league', rounds: 4, tag: 'Elite',         tone: '#3b2f8f' },
+  { id: 'ntl',           name: 'The Championships / National Touch League (NTL)',               short: 'NTL',              format: 'league', rounds: 4, tag: 'National',      tone: '#1b2a6b' },
+  { id: 'nyc',           name: 'DoorDash National Youth Championships (NYC)',                   short: 'NYC',              format: 'league', rounds: 3, tag: 'Youth',         tone: '#c8102e' },
+  { id: 'nsc',           name: 'National Schools Cup (NSC)',                                   short: 'NSC',              format: 'cup',    rounds: 3, tag: 'Schools',       tone: '#f07c1a' },
+  { id: 'ssa',           name: 'School Sport Australia (SSA) Touch Football National Championships', short: 'SSA NATIONALS',    format: 'league', rounds: 3, tag: 'Schools',       tone: '#2f6fd0' },
+  { id: 'aus-open',      name: 'Bristol Paint Aus Open',                                       short: 'AUS OPEN',         format: 'cup',    rounds: 3, tag: 'Open',          tone: '#8a2f28' },
+  { id: 'nsw-cup',       name: 'NSW State Cup',                                                short: 'NSW CUP',          format: 'league', rounds: 3, tag: 'State',         tone: '#0b5fa5' },
+  { id: 'nsw-junior',    name: 'NSW Junior State Cup',                                         short: 'NSW JUNIORS',      format: 'league', rounds: 3, tag: 'Junior',        tone: '#1f7fd0' },
+  { id: 'vawdon',        name: 'Vawdon Cup',                                                   short: 'VAWDON',           format: 'league', rounds: 3, tag: 'Sydney',        tone: '#2c7a4b' },
+  { id: 'nswtf-schools', name: 'NSWTF All Schools Championships',                              short: 'NSWTF SCHOOLS',    format: 'cup',    rounds: 3, tag: 'Schools',       tone: '#1c6b8f' },
+  { id: 'qld-schools',   name: 'Queensland All Schools Touch Football',                        short: 'QLD SCHOOLS',      format: 'cup',    rounds: 3, tag: 'Schools',       tone: '#7a1f2b' },
+  { id: 'titans',        name: 'Gold Coast Titans All Schools',                                short: 'TITANS SCHOOLS',   format: 'cup',    rounds: 3, tag: 'Schools',       tone: '#00a3e0' },
+  { id: 'regional',      name: 'Regional Secondary All Schools',                               short: 'REGIONAL SCHOOLS', format: 'cup',    rounds: 3, tag: 'Schools',       tone: '#4b6b2f' },
+  { id: 'vt-league',     name: 'VT League',                                                    short: 'VT LEAGUE',        format: 'league', rounds: 3, tag: 'League',        tone: '#5b2d8e' },
+  { id: 'act-super',     name: 'ACT Super League',                                             short: 'ACT SUPER',        format: 'league', rounds: 3, tag: 'League',        tone: '#0f3324' },
+  { id: 'local',         name: 'Local Affiliate / Club Leagues',                                short: 'CLUB LEAGUE',      format: 'league', rounds: 3, tag: 'Community',     tone: '#3f6b2f' },
+  { id: 'social',        name: 'Social Knockouts & Cash Comps',                                 short: 'SOCIAL',           format: 'cup',    rounds: 2, tag: 'Social',        tone: '#d1721f' },
+];
+
+export const findCompetition = (id) => COMPETITIONS.find((c) => c.id === id) || COMPETITIONS[0];
+
 export const MATCH_LENGTHS = [
   { id: 'quick',    label: 'Quick',    seconds: 90 },
   { id: 'standard', label: 'Standard', seconds: 180 },
