@@ -1,0 +1,444 @@
+import { CLUBS, MATCH_LENGTHS, DIFFICULTY, formatClock, HALF_W, TRY_END, MAX_TOUCHES } from '../sim/constants.js';
+
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+
+export class UI {
+  constructor(root) {
+    this.root = root;
+    this.settings = { club: 0, opponent: 1, difficulty: 'normal', length: 'quick' };
+    this.flashEl = null;
+    this.tickerEl = null;
+    this.build();
+  }
+
+  build() {
+    this.root.innerHTML = `
+      <div class="hud" id="hud">
+        <div class="scorebug" id="scorebug">
+          <div class="team home">
+            <div class="crest" id="crestHome">SYD</div>
+            <div class="names"><span class="city" id="cityHome">Sydney</span><span class="club" id="clubHome">Sabres</span></div>
+            <div class="score" id="scoreHome">0</div>
+          </div>
+          <div class="clockbox" id="clockbox">
+            <div class="clock" id="clock">2:00</div>
+            <div class="half" id="half">1st half</div>
+          </div>
+          <div class="team away">
+            <div class="crest" id="crestAway">BRI</div>
+            <div class="names"><span class="city" id="cityAway">Brisbane</span><span class="club" id="clubAway">Bandits</span></div>
+            <div class="score" id="scoreAway">0</div>
+          </div>
+        </div>
+
+        <div class="ticker" id="ticker"></div>
+
+        <div class="touchbar">
+          <div class="row">
+            <span class="label">Touches</span>
+            <span class="count" id="touchCount">1 / 6</span>
+          </div>
+          <div class="pips" id="pips"></div>
+          <div class="poss" id="poss"><span class="dot"></span><span id="possText">Your ball</span></div>
+        </div>
+
+        <div class="hint" id="hint"></div>
+
+        <div class="minimap">
+          <div class="mm-label">Field</div>
+          <canvas id="minimap" width="236" height="150"></canvas>
+        </div>
+
+        <div class="flash" id="flash"><div class="big" id="flashBig"></div><div class="sub" id="flashSub"></div></div>
+
+        <div class="topright">
+          <button class="icon-btn" id="btnPause" title="Pause (P)">❚❚</button>
+          <button class="icon-btn" id="btnMute" title="Mute (M)">♪</button>
+        </div>
+
+        <div class="touch-controls">
+          <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+          <button class="action" id="btnAction">PASS</button>
+          <button class="action secondary" id="btnSwitch">SWITCH</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="menu"></div>
+      <div class="overlay hidden" id="pause"></div>
+      <div class="overlay hidden" id="fulltime"></div>
+    `;
+
+    this.hud = this.root.querySelector('#hud');
+    this.menu = this.root.querySelector('#menu');
+    this.pauseEl = this.root.querySelector('#pause');
+    this.fullEl = this.root.querySelector('#fulltime');
+    this.flashEl = this.root.querySelector('#flash');
+    this.tickerEl = this.root.querySelector('#ticker');
+    this.pipsEl = this.root.querySelector('#pips');
+    this.mm = this.root.querySelector('#minimap').getContext('2d');
+
+    for (let i = 0; i < MAX_TOUCHES; i++) {
+      const d = document.createElement('div');
+      d.className = 'pip';
+      this.pipsEl.appendChild(d);
+    }
+    this.pips = [...this.pipsEl.children];
+    this.el = {
+      clock: this.root.querySelector('#clock'),
+      half: this.root.querySelector('#half'),
+      scoreHome: this.root.querySelector('#scoreHome'),
+      scoreAway: this.root.querySelector('#scoreAway'),
+      clockbox: this.root.querySelector('#clockbox'),
+      touchCount: this.root.querySelector('#touchCount'),
+      poss: this.root.querySelector('#poss'),
+      possText: this.root.querySelector('#possText'),
+      hint: this.root.querySelector('#hint'),
+    };
+    this.renderMenu();
+    this.renderPause();
+  }
+
+  // ---------------------------------------------------------------- menu
+
+  clubCard(c, i, group) {
+    const sel = this.settings[group] === i ? ' sel' : '';
+    return `<button class="club-card${sel}" data-group="${group}" data-i="${i}">
+      <span class="club-swatch" style="background:linear-gradient(135deg, ${hex(c.primary)} 55%, ${hex(c.secondary)} 55%)"></span>
+      <span class="cn">${c.city}<br>${c.name.split(' ').slice(1).join(' ')}</span>
+    </button>`;
+  }
+
+  renderMenu() {
+    const s = this.settings;
+    this.menu.innerHTML = `
+      <div class="menu-inner">
+        <div class="hero">
+          <span class="eyebrow">● NRL-style Touch Football</span>
+          <h1 class="title">Touch<br><span class="accent">Footy 3D</span></h1>
+          <p class="subtitle">Six a side. Six touches. Roll the ball, retreat five, and find the gap.
+          A full 3D game of Australian touch football built on the real rules — no kicking, no tackling, just speed and shape.</p>
+          <div class="chips">
+            <span class="chip">70 × 50 m field</span>
+            <span class="chip">6 v 6</span>
+            <span class="chip">6 touches</span>
+            <span class="chip">Try = 1 point</span>
+          </div>
+
+          <div class="setup">
+            <div>
+              <div class="field-label">Your club</div>
+              <div class="clubs" id="clubsHome">${CLUBS.map((c, i) => this.clubCard(c, i, 'club')).join('')}</div>
+            </div>
+            <div>
+              <div class="field-label">Opposition</div>
+              <div class="clubs" id="clubsAway">${CLUBS.map((c, i) => this.clubCard(c, i, 'opponent')).join('')}</div>
+            </div>
+            <div>
+              <div class="field-label">Difficulty</div>
+              <div class="seg" id="segDiff">
+                ${Object.entries(DIFFICULTY).map(([k, v]) => `<button data-k="${k}" class="${s.difficulty === k ? 'sel' : ''}">${v.label}</button>`).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="field-label">Match length (each half)</div>
+              <div class="seg" id="segLen">
+                ${MATCH_LENGTHS.map((l) => `<button data-k="${l.id}" class="${s.length === l.id ? 'sel' : ''}">${l.label} · ${formatClock(l.seconds)}</button>`).join('')}
+              </div>
+            </div>
+            <button class="btn-primary" id="btnStart">Tap off →</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="side-card">
+            <h3>The rules you'll play by</h3>
+            <div class="rule-list">
+              <div class="rule"><span class="n">1</span><div><b>Six touches.</b> Each set lasts six touches, then possession is handed over with a roll ball.</div></div>
+              <div class="rule"><span class="n">2</span><div><b>Roll ball on the mark.</b> After a touch, stop, place the ball and roll it backwards through your legs.</div></div>
+              <div class="rule"><span class="n">3</span><div><b>Retreat five metres.</b> Defenders must give the roll ball five metres (ten at a tap) and can only move once the half has the ball.</div></div>
+              <div class="rule"><span class="n">4</span><div><b>Pass backwards.</b> Any pass must go behind the ball carrier — and no kicking at all.</div></div>
+              <div class="rule"><span class="n">5</span><div><b>Dummy half is live bait.</b> If the half is touched with the ball, or scores, it's an instant handover.</div></div>
+            </div>
+          </div>
+          <div class="side-card" style="margin-top:14px">
+            <h3>Controls</h3>
+            <div class="controls-grid">
+              <div class="ctrl"><kbd>W A S D</kbd> run</div>
+              <div class="ctrl"><kbd>⇧</kbd> sprint</div>
+              <div class="ctrl"><kbd>SPACE</kbd> pass / dive</div>
+              <div class="ctrl"><kbd>C</kbd> switch defender</div>
+              <div class="ctrl"><kbd>P</kbd> pause</div>
+              <div class="ctrl"><kbd>M</kbd> mute</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-foot">
+          <span>Built with three.js · Touch Football Australia 8th-edition inspired rules</span>
+          <span>Best with a keyboard · touch controls supported</span>
+        </div>
+      </div>
+    `;
+
+    this.menu.querySelectorAll('.club-card').forEach((el) => {
+      el.addEventListener('click', () => {
+        const g = el.dataset.group;
+        const i = Number(el.dataset.i);
+        if (g === 'club' && i === this.settings.opponent) this.settings.opponent = this.settings.club;
+        if (g === 'opponent' && i === this.settings.club) this.settings.club = this.settings.opponent;
+        this.settings[g] = i;
+        this.refreshMenuSelection();
+      });
+    });
+    this.menu.querySelectorAll('#segDiff button').forEach((b) => {
+      b.addEventListener('click', () => { this.settings.difficulty = b.dataset.k; this.refreshMenuSelection(); });
+    });
+    this.menu.querySelectorAll('#segLen button').forEach((b) => {
+      b.addEventListener('click', () => { this.settings.length = b.dataset.k; this.refreshMenuSelection(); });
+    });
+    this.menu.querySelector('#btnStart').addEventListener('click', () => {
+      this.onStart && this.onStart({ ...this.settings });
+    });
+  }
+
+  refreshMenuSelection() {
+    const s = this.settings;
+    this.menu.querySelectorAll('.club-card').forEach((el) => {
+      const on = Number(el.dataset.i) === s[el.dataset.group];
+      el.classList.toggle('sel', on);
+    });
+    this.menu.querySelectorAll('#segDiff button').forEach((b) => b.classList.toggle('sel', b.dataset.k === s.difficulty));
+    this.menu.querySelectorAll('#segLen button').forEach((b) => b.classList.toggle('sel', b.dataset.k === s.length));
+  }
+
+  showMenu() {
+    this.menu.classList.remove('hidden');
+    this.hud.classList.add('hidden');
+    this.pauseEl.classList.add('hidden');
+    this.fullEl.classList.add('hidden');
+  }
+
+  hideMenu() {
+    this.menu.classList.add('hidden');
+    this.hud.classList.remove('hidden');
+  }
+
+  // ---------------------------------------------------------------- pause
+
+  renderPause() {
+    this.pauseEl.innerHTML = `
+      <div class="panel pause-panel">
+        <h2>Paused</h2>
+        <p id="pauseSub">The clock is stopped. Here's the rules refresher.</p>
+        <div class="pause-rules">
+          <div class="rule"><span class="n">1</span><div><b>Six touches.</b> A set lasts six touches, then possession is handed over with a roll ball.</div></div>
+          <div class="rule"><span class="n">2</span><div><b>Roll the ball on the mark.</b> After a touch, stop, place the ball and roll it backwards between the legs — not where the defender stood.</div></div>
+          <div class="rule"><span class="n">3</span><div><b>Retreat five metres.</b> Defenders retire 5 m at a roll ball and 10 m at a tap, and may only move once the dummy half takes the ball.</div></div>
+          <div class="rule"><span class="n">4</span><div><b>Pass backwards only.</b> No forward passes and no kicking — the ball must go behind the carrier.</div></div>
+          <div class="rule"><span class="n">5</span><div><b>The dummy half is live bait.</b> The half cannot score, and if the half is touched in possession it is an immediate handover.</div></div>
+          <div class="rule"><span class="n">6</span><div><b>Turnovers:</b> sixth touch, dummy half touched, ball to ground, into touch, or an intercept (which resets the count).</div></div>
+          <div class="rule"><span class="n">7</span><div><b>Score a try.</b> Ground the ball on or over the try line without being touched — 1 point. The conceding team taps off at halfway.</div></div>
+          <div class="rule"><span class="n">8</span><div><b>Touched inside 5 m?</b> You may take the roll ball back to 5 m out from the line.</div></div>
+        </div>
+        <div class="buttons">
+          <button class="btn-primary" id="btnResume">Resume</button>
+          <button class="btn-ghost" id="btnQuit">Quit to menu</button>
+        </div>
+      </div>
+    `;
+    this.pauseEl.querySelector('#btnResume').addEventListener('click', () => this.onResume && this.onResume());
+    this.pauseEl.querySelector('#btnQuit').addEventListener('click', () => this.onQuit && this.onQuit());
+  }
+
+  showPause(show) {
+    this.pauseEl.classList.toggle('hidden', !show);
+  }
+
+  showFullTime(match, handlers) {
+    const [a, b] = match.teams;
+    const win = match.score[0] === match.score[1] ? 'Draw' : (match.score[0] > match.score[1] ? a.club.name : b.club.name) + ' win';
+    const rows = [
+      ['Tries', `${match.stats.tries[0]} — ${match.stats.tries[1]}`],
+      ['Touches', `${match.stats.touches[0]} — ${match.stats.touches[1]}`],
+      ['Passes', `${match.stats.passes[0]} — ${match.stats.passes[1]}`],
+      ['Handovers', `${match.stats.handovers[0]} — ${match.stats.handovers[1]}`],
+      ['Intercepts', `${match.stats.intercepts[0]} — ${match.stats.intercepts[1]}`],
+      ['Metres', `${match.stats.metres[0].toFixed(0)}m — ${match.stats.metres[1].toFixed(0)}m`],
+    ];
+    this.fullEl.innerHTML = `
+      <div class="panel">
+        <h2>Full time</h2>
+        <p>${win}</p>
+        <div class="final-score">
+          <div class="fs-team">
+            <div class="crest" style="background:${hex(a.club.primary)};color:${hex(a.club.secondary)}">${a.club.short}</div>
+            <div class="fs-score">${match.score[0]}</div>
+            <div class="fs-name">${a.club.name}</div>
+          </div>
+          <div class="fs-dash">–</div>
+          <div class="fs-team">
+            <div class="crest" style="background:${hex(b.club.primary)};color:${hex(b.club.secondary)}">${b.club.short}</div>
+            <div class="fs-score">${match.score[1]}</div>
+            <div class="fs-name">${b.club.name}</div>
+          </div>
+        </div>
+        <div class="stat-rows">
+          ${rows.map(([k, v]) => `<div class="stat-row"><span>${k}</span><span>${v}</span></div>`).join('')}
+        </div>
+        <div class="buttons">
+          <button class="btn-primary" id="btnAgain">Play again</button>
+          <button class="btn-ghost" id="btnMenu">Change setup</button>
+        </div>
+      </div>
+    `;
+    this.fullEl.classList.remove('hidden');
+    this.fullEl.querySelector('#btnAgain').addEventListener('click', () => handlers.again());
+    this.fullEl.querySelector('#btnMenu').addEventListener('click', () => handlers.menu());
+  }
+
+  hideFullTime() { this.fullEl.classList.add('hidden'); }
+
+  setClubs(home, away) {
+    const set = (id, c) => {
+      const el = this.root.querySelector('#' + id);
+      if (el) el.textContent = c;
+    };
+    set('crestHome', home.short); set('crestAway', away.short);
+    set('cityHome', home.city); set('cityAway', away.city);
+    set('clubHome', home.name.split(' ').slice(1).join(' '));
+    set('clubAway', away.name.split(' ').slice(1).join(' '));
+    this.root.querySelector('#crestHome').style.background = hex(home.primary);
+    this.root.querySelector('#crestHome').style.color = hex(home.secondary);
+    this.root.querySelector('#crestAway').style.background = hex(away.primary);
+    this.root.querySelector('#crestAway').style.color = hex(away.secondary);
+  }
+
+  flash(big, sub = '', kind = '') {
+    this.flashEl.className = 'flash';
+    // restart animation
+    void this.flashEl.offsetWidth;
+    this.root.querySelector('#flashBig').textContent = big;
+    this.root.querySelector('#flashSub').textContent = sub;
+    this.flashEl.classList.add('show');
+    if (kind) this.flashEl.classList.add(kind);
+  }
+
+  tick(text) {
+    const el = document.createElement('div');
+    el.className = 'tick';
+    el.textContent = text;
+    this.tickerEl.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+    while (this.tickerEl.children.length > 3) this.tickerEl.firstChild.remove();
+  }
+
+  updateHint(match) {
+    const el = this.el.hint;
+    if (!el) return;
+    const attacking = match.possession === match.humanTeam;
+    const dh = match.ball.carrier && match.ball.carrier.isDummyHalf;
+    if (match.state !== 'live' && match.state !== 'setpiece') {
+      el.innerHTML = '';
+      return;
+    }
+    if (attacking) {
+      el.innerHTML = dh
+        ? `<span class="key"><b>SPACE</b> pass off the half</span><span class="key"><b>⇧</b> dart</span><span class="key">Don't get touched!</span>`
+        : `<span class="key"><b>SPACE</b> pass backwards</span><span class="key"><b>⇧</b> sprint</span><span class="key"><b>W A S D</b> find the gap</span>`;
+    } else {
+      el.innerHTML = `<span class="key"><b>SPACE</b> dive tackle</span><span class="key"><b>C</b> switch defender</span><span class="key"><b>⇧</b> sprint</span>`;
+    }
+  }
+
+  update(match, dt) {
+    // clock + scores
+    this.el.clock.textContent = formatClock(match.timeLeft);
+    this.el.half.textContent = match.half === 1 ? '1st half' : '2nd half';
+    this.el.scoreHome.textContent = match.score[0];
+    this.el.scoreAway.textContent = match.score[1];
+    this.el.clockbox.classList.toggle('low', match.timeLeft < 30);
+    this.el.touchCount.textContent = `${Math.min(match.touches, MAX_TOUCHES)} / ${MAX_TOUCHES}`;
+    this.pips.forEach((p, i) => {
+      p.className = 'pip';
+      if (i < match.touches) p.classList.add('on');
+      if (i === MAX_TOUCHES - 1 && match.touches >= MAX_TOUCHES - 1) p.classList.add('last');
+    });
+    const poss = this.el.poss;
+    const mine = match.possession === match.humanTeam;
+    poss.classList.toggle('defend', !mine);
+    this.el.possText.textContent = mine ? 'Your ball' : 'Defending';
+    this.updateHint(match);
+    this.drawMinimap(match);
+  }
+
+  drawMinimap(match) {
+    const g = this.mm;
+    const W = 236, H = 150, pad = 9;
+    g.clearRect(0, 0, W, H);
+    // turf
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#1d5c34');
+    grad.addColorStop(1, '#164a2a');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+    const mx = (x) => pad + ((x + HALF_W) / (HALF_W * 2)) * (W - pad * 2);
+    const mz = (z) => pad + ((z + TRY_END) / (TRY_END * 2)) * (H - pad * 2);
+
+    // try zones
+    g.fillStyle = 'rgba(255,255,255,0.08)';
+    g.fillRect(mx(-HALF_W), mz(-TRY_END), W - pad * 2, mz(-35) - mz(-TRY_END));
+    g.fillRect(mx(-HALF_W), mz(35), W - pad * 2, mz(TRY_END) - mz(35));
+
+    // lines
+    g.strokeStyle = 'rgba(255,255,255,0.5)';
+    g.lineWidth = 1;
+    g.strokeRect(mx(-HALF_W), mz(-TRY_END), W - pad * 2, H - pad * 2);
+    g.beginPath();
+    g.moveTo(mx(-HALF_W), mz(0)); g.lineTo(mx(HALF_W), mz(0));
+    g.moveTo(mx(-HALF_W), mz(-35)); g.lineTo(mx(HALF_W), mz(-35));
+    g.moveTo(mx(-HALF_W), mz(35)); g.lineTo(mx(HALF_W), mz(35));
+    g.stroke();
+
+    // attack arrow (player attacks up-screen)
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    g.beginPath();
+    g.moveTo(W / 2, 4); g.lineTo(W / 2 - 5, 12); g.lineTo(W / 2 + 5, 12);
+    g.closePath();
+    g.fill();
+
+    // players
+    for (const team of match.teams) {
+      const col = hex(team.club.primary);
+      const edge = hex(team.club.secondary);
+      for (const p of team.players) {
+        const x = mx(p.x), y = mz(p.z);
+        g.beginPath();
+        g.arc(x, y, 3.1, 0, Math.PI * 2);
+        g.fillStyle = col;
+        g.fill();
+        g.lineWidth = 1;
+        g.strokeStyle = edge;
+        g.stroke();
+      }
+    }
+
+    // controlled ring
+    if (match.controlled) {
+      g.beginPath();
+      g.arc(mx(match.controlled.x), mz(match.controlled.z), 6, 0, Math.PI * 2);
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 1.6;
+      g.stroke();
+    }
+
+    // ball
+    const b = match.ball;
+    g.beginPath();
+    g.arc(mx(b.x), mz(b.z), 2.4, 0, Math.PI * 2);
+    g.fillStyle = '#ffe066';
+    g.shadowColor = '#ffe066';
+    g.shadowBlur = 6;
+    g.fill();
+    g.shadowBlur = 0;
+  }
+}
