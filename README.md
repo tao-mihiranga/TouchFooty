@@ -1,5 +1,8 @@
 # Touch Footy 3D
 
+**by Tao Mihiranga** — the credit shows on the loading card, in the page title, and at the foot of
+the menu, pause and full-time screens.
+
 A playable 3D game of **Australian touch football** (the NRL Touch / Touch Football Australia format) that runs in the browser. Six a side, six touches, roll the ball, retreat five metres, and find the gap.
 
 Built with **three.js** and **Vite**. All geometry, textures, players and sound are generated in code — no external assets, no server, no plugins.
@@ -75,8 +78,13 @@ The layout is built for thumbs first:
 - Controls respect iOS safe areas, the joystick and action button are bigger, page scrolling and
   pinch-zoom are disabled over the pitch, and touches / tries / sidesteps give a short haptic
   buzz where the browser supports it.
+- **No tutorials on phones.** The warm-up card and the in-match key prompts are for keyboard
+  players, so a touch device (or a narrow window) goes straight from *Tap off* to the kick-off
+  with nothing over the pitch. The full control list is still a tap away in the pause panel.
 
 ## Warm-up before kick-off
+
+*(Keyboard and mouse only — phones skip straight to the kick-off.)*
 
 Pressing **Tap off** opens a warm-up card before the first whistle: **all twelve moves** — run,
 pass, long pass, sidestep, dummy, dive for the line, quick play-the-ball, dive on the loose
@@ -107,7 +115,7 @@ warm-up card.
 | `P` / `Esc` | pause — freezes the match where it stands (the field stays on screen); the rules panel is a button away |
 | `M` | mute |
 
-On a phone or tablet you get a virtual stick plus GO (the context button), STEP, DUMMY, LONG, SWCH and CAM buttons automatically.
+On a phone or tablet you get a virtual stick plus the context button (PASS / PLAY / DIVE), then STEP, DUMMY, LONG and SWCH — no camera button, and no tutorial cards.
 
 ### Moves
 

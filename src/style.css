@@ -781,6 +781,7 @@ body.touch .coach { bottom: 210px; }
 .menu-foot {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
@@ -947,6 +948,20 @@ body { overscroll-behavior: none; }
 @media (max-width: 900px) {
   .pause-ctl { grid-template-columns: 1fr; }
   .cam-col { display: none; }
+}
+
+/* phones: no tutorials — the warm-up card and the key prompts just cover the pitch */
+@media (max-width: 900px) {
+  #tutorial, #coach { display: none !important; }
+}
+body.touch #tutorial, body.touch #coach { display: none !important; }
+
+/* credit */
+.menu-foot .by, .panel-foot .by { color: var(--accent, #46e08a); font-weight: 700; letter-spacing: 0.08em; }
+.panel-foot {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line);
+  display: flex; justify-content: space-between; gap: 12px;
+  color: var(--muted); font-size: 10.5px; letter-spacing: 0.05em;
 }
 
 /* one-time nudge towards landscape */

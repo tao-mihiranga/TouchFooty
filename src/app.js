@@ -34,6 +34,22 @@ let series = null;
 const isTouch = matchMedia('(hover: none)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 
+// Phones and small ("mobile") views skip the tutorials entirely — on a phone the
+// warm-up card and the key prompts just cover the pitch and get in the way.
+const SMALL_VIEW = '(max-width: 900px)';
+// cached so the per-frame coach check does not allocate a MediaQueryList
+let mobileView = isTouch;
+try {
+  const mq = window.matchMedia && window.matchMedia(SMALL_VIEW);
+  if (mq) {
+    mobileView = isTouch || !!mq.matches;
+    const onChange = (e) => { mobileView = isTouch || !!e.matches; };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+} catch { /* no matchMedia — assume desktop */ }
+function isMobileView() { return mobileView || isTouch; }
+
 // ------------------------------------------------------------------ props
 
 const ball = new THREE.Mesh(
@@ -265,7 +281,7 @@ function nearestDefender(p) {
 }
 
 function updateCoach(dt) {
-  if (!match || !settings.coach || mode !== 'playing' || demo) { ui.hideCoach(); return; }
+  if (!match || !settings.coach || mode !== 'playing' || demo || isMobileView()) { ui.hideCoach(); return; }
   coach.time += dt;
   if (coach.time > 150 || coach.used.size >= 5) { ui.hideCoach(); return; }
   const m = match;
@@ -304,7 +320,8 @@ ui.onStart = (s) => {
   settings = s;
   sfx.ensure();
   sfx.ui();
-  if (settings.tutorial !== false) {
+  // no tutorials on phones: straight to the tap
+  if (settings.tutorial !== false && !isMobileView()) {
     const comp = settings.mode === 'comp' ? findCompetition(settings.competition) : null;
     const customName = (settings.compName || '').trim();
     ui.showTutorial({
@@ -1062,7 +1079,7 @@ function frame(now) {
     panCamera, zoomCamera, recentreCamera,
     get lookOffset() { return { yaw: look.yaw, pitch: look.pitch, zoom: look.zoom }; },
     get series() { return series; },
-    coach, kickOff,
+    coach, kickOff, isMobileView, isTouch,
     cameraName,
     setCamera,
     cycleCamera,

@@ -16,6 +16,8 @@ ok('single file is self-contained', !/<script[^>]*src=/.test(html) && !/<link[^>
 ok('no external module imports', !/type="module"/.test(html));
 ok('inline script present', (html.match(/<script>/g) || []).length === 1);
 ok('size is plausible', html.length > 300_000, `${(html.length / 1024).toFixed(0)}kB`);
+ok('credit "by Tao Mihiranga" is on the loading card', /<div class="by">by <b>Tao Mihiranga<\/b><\/div>/.test(html));
+ok('credit is in the page title and author meta', /<title>[^<]*by Tao Mihiranga[^<]*<\/title>/.test(html) && /<meta name="author" content="Tao Mihiranga"/.test(html));
 
 // run it with no WebGL, as a browser without GL support would
 const dom = new JSDOM(html, {

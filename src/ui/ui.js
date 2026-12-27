@@ -351,6 +351,7 @@ export class UI {
         <div class="menu-foot">
           <span>Built with three.js · Touch Football Australia 8th-edition inspired rules</span>
           <span>Best with a keyboard · touch controls supported</span>
+          <span class="by">by Tao Mihiranga</span>
         </div>
       </div>
     `;
@@ -566,6 +567,7 @@ export class UI {
           <button class="btn-ghost" id="btnClose">Back to the frozen screen</button>
           <button class="btn-ghost" id="btnQuit">Quit to menu</button>
         </div>
+        <div class="panel-foot"><span>Touch Footy 3D</span><span class="by">by Tao Mihiranga</span></div>
       </div>
     `;
     const segCam = this.pauseEl.querySelector('#segCam');
@@ -637,6 +639,7 @@ export class UI {
           <button class="btn-primary" id="btnAgain">Play again</button>
           <button class="btn-ghost" id="btnMenu">Change setup</button>
         </div>
+        <div class="panel-foot"><span>Touch Footy 3D</span><span class="by">by Tao Mihiranga</span></div>
       </div>
     `;
     this.fullEl.classList.remove('hidden');
