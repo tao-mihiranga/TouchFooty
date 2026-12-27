@@ -3,6 +3,8 @@ import * as THREE from 'three';
 const SKIN = [0xd8a27a, 0xb97d54, 0x8d5a37, 0xf0c9a5, 0x6f4429, 0xc98d63];
 const HAIR = [0x1b1410, 0x2a1d13, 0x3d2a1a, 0x0e0d0c, 0x5b3a1e, 0x120f0d];
 
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
 function hex(c) {
   return '#' + c.toString(16).padStart(6, '0');
 }
@@ -182,6 +184,48 @@ export function updateAvatar(av, p, dt, time) {
   av.body.position.y = bob;
   av.tilt.rotation.x = diving * 0.95 + (sp > 6 ? 0.09 : 0);
 
+  // tired legs: deeper bob, shoulders drop as stamina drains
+  const gassed = p.staminaMax ? clamp01(1 - p.stamina / p.staminaMax) : 0;
+  if (gassed > 0.55) {
+    const g = (gassed - 0.55) / 0.45;
+    av.body.position.y = bob - 0.05 * g;
+    av.tilt.rotation.x += 0.16 * g;
+    av.arms[0].rotation.x += 0.12 * g;
+    av.arms[1].rotation.x += 0.1 * g;
+    av.legs[0].rotation.x *= 1 - 0.25 * g;
+    av.legs[1].rotation.x *= 1 - 0.25 * g;
+  }
+
+  // ---- sidestep: plant, dip and lean into the new line ----
+  if (p.stepAnim > 0.02) {
+    const u = Math.sin(Math.min(1, p.stepAnim) * Math.PI);
+    const dirSign = p.stepSide >= 0 ? 1 : -1;
+    av.tilt.rotation.z = -0.42 * u * dirSign;
+    av.tilt.rotation.x += 0.2 * u;
+    av.body.position.y = bob - 0.09 * u;
+    av.legs[0].rotation.x = -0.5 * u;
+    av.legs[1].rotation.x = 0.75 * u;
+    av.legs[0].rotation.z = 0.22 * u * dirSign;
+    av.arms[0].rotation.z = -0.12 - 0.5 * u * dirSign;
+    av.arms[1].rotation.z = 0.12 + 0.35 * u * dirSign;
+  } else {
+    av.tilt.rotation.z += (0 - av.tilt.rotation.z) * Math.min(1, dt * 8);
+  }
+
+  // ---- dummy: sell the pass, then tuck the ball and go ----
+  if (p.dummyAnim > 0.02) {
+    const u = Math.min(1, p.dummyAnim);
+    const sweep = Math.sin(u * Math.PI);
+    av.body.rotation.y = -0.55 * sweep;
+    av.arms[0].rotation.x = -1.5 * sweep;
+    av.arms[0].rotation.z = -0.35 * sweep;
+    av.arms[1].rotation.x = -1.1 * sweep;
+    av.arms[1].rotation.z = 0.3 * sweep;
+    av.tilt.rotation.x += 0.1 * sweep;
+  } else {
+    av.body.rotation.y += (0 - av.body.rotation.y) * Math.min(1, dt * 9);
+  }
+
   // roll ball / pass flourishes
   if (p.rollAnim > 0.02) {
     av.tilt.rotation.x = 0.85 * p.rollAnim;
@@ -210,6 +254,13 @@ export function updateAvatar(av, p, dt, time) {
   if (diving > 0.05) {
     av.body.position.y = -0.22 * diving;
     av.tilt.position.y = 0.02;
+    if (carrying) {
+      // ball out in front to ground it on the line
+      av.arms[1].rotation.x = -2.1 * diving;
+      av.arms[1].rotation.z = 0.2;
+      av.arms[0].rotation.x = -1.35 * diving;
+      av.tilt.rotation.x += 0.25 * diving;
+    }
   } else {
     av.tilt.position.y = 0;
   }

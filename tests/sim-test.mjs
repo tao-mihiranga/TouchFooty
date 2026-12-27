@@ -6,7 +6,7 @@ const verbose = process.argv.includes('-v');
 const matches = Number(process.argv.find((a) => a.startsWith('--n='))?.split('=')[1] ?? 3);
 
 const problems = [];
-const tally = { touches: 0, tries: 0, handovers: 0, intercepts: 0, passes: 0, setpieces: 0, restarts: 0 };
+const tally = { touches: 0, tries: 0, handovers: 0, intercepts: 0, passes: 0, setpieces: 0, restarts: 0, steps: 0, dummies: 0, quickballs: 0 };
 
 for (let m = 0; m < matches; m++) {
   const match = new Match({
@@ -35,6 +35,12 @@ for (let m = 0; m < matches; m++) {
       }
     }
     if (match.touches > MAX_TOUCHES) problems.push(`touch count ${match.touches} > 6 at step ${steps}`);
+    for (const p of match.allPlayers()) {
+      if (!Number.isFinite(p.stamina) || p.stamina < -0.01 || p.stamina > p.staminaMax + 0.01) {
+        problems.push(`stamina out of range on ${p.id}: ${p.stamina}`);
+        break;
+      }
+    }
     if (match.state !== lastState) {
       if (lastState === 'setpiece' && stateTime > 4) {
         problems.push(`set piece stuck for ${stateTime.toFixed(1)}s (${match.setpiece?.reason})`);
@@ -57,6 +63,9 @@ for (let m = 0; m < matches; m++) {
       if (e.type === 'handover') tally.handovers++;
       if (e.type === 'intercept') tally.intercepts++;
       if (e.type === 'pass') tally.passes++;
+      if (e.type === 'step') tally.steps++;
+      if (e.type === 'dummy') tally.dummies++;
+      if (e.type === 'quickball') tally.quickballs++;
       if (e.type === 'setpiece') {
         tally.setpieces++;
         if (e.reason === 'restart' || e.reason === 'kickoff') tally.restarts++;
@@ -84,6 +93,9 @@ console.log('\ntotals:', tally);
 if (tally.tries < matches) problems.push(`too few tries overall (${tally.tries} in ${matches} matches)`);
 if (tally.touches < matches * 4) problems.push(`too few touches overall (${tally.touches})`);
 if (tally.handovers < matches) problems.push(`too few handovers overall (${tally.handovers})`);
+if (tally.steps < matches) problems.push(`the AI never used a sidestep (${tally.steps})`);
+if (tally.dummies < 1) problems.push(`the AI never sold a dummy (${tally.dummies})`);
+if (tally.quickballs < 1) problems.push(`no quick play-the-balls in ${matches} matches`);
 if (problems.length) {
   console.log(`\n${problems.length} PROBLEMS:`);
   const uniq = [...new Set(problems)];

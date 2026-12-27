@@ -3,7 +3,7 @@ import { createAvatar, updateAvatar, getHandPosition } from './render/avatar.js'
 import { Match } from './sim/match.js';
 import { UI } from './ui/ui.js';
 import { SFX } from './audio.js';
-import { CLUBS, MATCH_LENGTHS, clamp } from './sim/constants.js';
+import { CLUBS, MATCH_LENGTHS, clamp, teamDir } from './sim/constants.js';
 
 // Starts the game against a world built by createWorld() (see render/world.js).
 // Kept free of renderer construction so it can be driven headlessly in tests.
@@ -153,10 +153,44 @@ ui.onQuit = () => {
   buildMatch(settings, true);
 };
 
-// ---------------------------------------------------------------- camera
+// ---------------------------------------------------------------- cameras
+
+const CAMERAS = [
+  { id: 'broadcast', name: 'Broadcast' },
+  { id: 'behind', name: 'Behind ball' },
+  { id: 'chase', name: 'Chase cam' },
+  { id: 'high', name: 'High wide' },
+  { id: 'side', name: 'Sideline' },
+  { id: 'orbit', name: 'Orbit' },
+];
+
+let camIndex = 0;
+let camSnap = true;
+let orbitAngle = 0;
 
 const camPos = new THREE.Vector3(0, 20, 44);
 const camLook = new THREE.Vector3(0, 1.2, 0);
+const camDes = new THREE.Vector3(0, 20, 44);
+const lookDes = new THREE.Vector3(0, 1.2, 0);
+
+function cameraName() { return CAMERAS[camIndex].name; }
+
+function setCamera(i) {
+  const n = CAMERAS.length;
+  camIndex = ((Math.round(i) % n) + n) % n;
+  camSnap = true;
+  ui.setCamera(cameraName());
+  ui.setCameraList(CAMERAS.map((c) => c.name), camIndex);
+}
+
+function cycleCamera(d = 1) {
+  setCamera(camIndex + d);
+  ui.tick(`Camera · ${cameraName()}`);
+}
+
+ui.setCameraList(CAMERAS.map((c) => c.name), camIndex);
+ui.setCamera(cameraName());
+ui.onCamera = (i) => { setCamera(i); ui.tick(`Camera · ${cameraName()}`); };
 
 function updateCamera(dt, force = false) {
   if (demo) {
@@ -171,20 +205,79 @@ function updateCamera(dt, force = false) {
     return;
   }
   if (!match) return;
-  const b = match.ball;
-  const nearLine = Math.abs(b.z) > 24;
-  const tx = clamp(b.x * 0.62, -16, 16);
-  const tz = clamp(b.z + 25.5, -30, 68);
-  const ty = nearLine ? 14.2 : 15.8;
-  const k = 1 - Math.exp(-5.2 * dt);
-  camPos.x += (tx - camPos.x) * k;
-  camPos.y += (ty - camPos.y) * k;
-  camPos.z += (tz - camPos.z) * k;
 
-  const lk = 1 - Math.exp(-6.5 * dt);
-  camLook.x += (b.x * 0.8 - camLook.x) * lk;
-  camLook.y += (1.3 - camLook.y) * lk;
-  camLook.z += (b.z - 8 - camLook.z) * lk;
+  const b = match.ball;
+  const atk = teamDir(match.possession ?? 0);
+  let fovTarget = 44, followK = 5.2, lookK = 6.5;
+
+  switch (CAMERAS[camIndex].id) {
+    // classic TV angle, high and side-on, tracking the ball up and down
+    case 'broadcast': {
+      const tx = clamp(b.x * 0.62, -16, 16);
+      const tz = clamp(b.z + 25.5, -30, 68);
+      camDes.set(tx, Math.abs(b.z) > 24 ? 14.2 : 15.8, tz);
+      lookDes.set(b.x * 0.8, 1.3, b.z - 8);
+      fovTarget = 44; followK = 5.2; lookK = 6.5;
+      break;
+    }
+    // low and directly behind the attacking side, looking downfield
+    case 'behind': {
+      camDes.set(
+        clamp(b.x * 0.85, -16, 16),
+        8.4,
+        clamp(b.z - atk * 11.5, -62, 70),
+      );
+      lookDes.set(b.x * 0.9, 1.0, b.z + atk * 13);
+      fovTarget = 52; followK = 4.4; lookK = 5.8;
+      break;
+    }
+    // over the shoulder of whoever you are steering
+    case 'chase': {
+      const p = (b.mode === 'held' && b.carrier) || match.controlled;
+      if (p) {
+        const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+        camDes.set(p.x - fx * 6.2, 4.3, p.z - fz * 6.2);
+        lookDes.set(p.x + fx * 10, 1.05, p.z + fz * 10);
+      }
+      fovTarget = 62; followK = 8.0; lookK = 9.0;
+      break;
+    }
+    // coaching-box view: the whole line in frame
+    case 'high': {
+      camDes.set(clamp(b.x * 0.35, -10, 10), 34, clamp(b.z + 40, -16, 74));
+      lookDes.set(b.x * 0.5, 0, b.z - 6);
+      fovTarget = 46; followK = 3.0; lookK = 3.8;
+      break;
+    }
+    // across the field from the far touchline
+    case 'side': {
+      const side = b.x >= 0 ? -1 : 1;
+      camDes.set(side * 33, 6.6, clamp(b.z * 0.9, -52, 58));
+      lookDes.set(b.x * 0.55, 1.25, b.z);
+      fovTarget = 50; followK = 4.0; lookK = 5.5;
+      break;
+    }
+    // lazy orbit for showing off the field
+    case 'orbit':
+    default: {
+      orbitAngle += dt * 0.16;
+      camDes.set(
+        Math.sin(orbitAngle) * 30 + b.x * 0.4,
+        15 + Math.sin(orbitAngle * 0.7) * 4,
+        Math.cos(orbitAngle) * 32 + b.z * 0.4,
+      );
+      lookDes.set(b.x, 1.0, b.z);
+      fovTarget = 48; followK = 2.4; lookK = 4.0;
+      break;
+    }
+  }
+
+  camPos.y = Math.max(1.7, camPos.y);
+  const kPos = force || camSnap ? 1 : 1 - Math.exp(-followK * dt);
+  const kLook = force || camSnap ? 1 : 1 - Math.exp(-lookK * dt);
+  camSnap = false;
+  camPos.lerp(camDes, kPos);
+  camLook.lerp(lookDes, kLook);
 
   let sx = 0, sy = 0;
   if (shake > 0) {
@@ -192,10 +285,10 @@ function updateCamera(dt, force = false) {
     sy = (Math.random() - 0.5) * shake * 0.35;
     shake = Math.max(0, shake - dt * 1.8);
   }
-  camera.position.set(camPos.x + sx, camPos.y + sy, camPos.z);
+  camera.position.set(camPos.x + sx, Math.max(1.6, camPos.y + sy), camPos.z);
   camera.lookAt(camLook);
-  const fovTarget = match.state === 'try' ? 39 : 44;
-  camera.fov += (fovTarget - camera.fov) * (1 - Math.exp(-4 * dt));
+  const target = match.state === 'try' ? fovTarget * 0.86 : fovTarget;
+  camera.fov += (target - camera.fov) * (1 - Math.exp(-4 * dt));
   camera.updateProjectionMatrix();
 }
 
@@ -297,6 +390,19 @@ const touchInput = { x: 0, z: 0, active: false };
 
 function ensureAudio() { sfx.ensure(); }
 
+// One context button does the obvious thing: play the ball quickly at a
+// restart, pass when your side has it, otherwise dive at the ball.
+function primaryAction() {
+  if (!match) return;
+  if (match.state === 'setpiece') {
+    // only your own play-the-ball can be rushed
+    if (match.setpiece && match.setpiece.team === match.humanTeam) match.rushSetPiece();
+    return;
+  }
+  if (match.possession === match.humanTeam) match.humanPass(false);
+  else match.humanDive();
+}
+
 window.addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) { keys.add(e.code); return; }
@@ -309,10 +415,21 @@ window.addEventListener('keydown', (e) => {
     const m = sfx.toggleMute();
     ui.tick(m ? 'Sound off' : 'Sound on');
   }
+  if ((mode === 'playing' || mode === 'paused') && /^Digit[1-6]$/.test(e.code)) {
+    setCamera(Number(e.code.slice(5)) - 1);
+    ui.tick(`Camera · ${cameraName()}`);
+  }
   if (mode === 'playing' && match) {
-    if (e.code === 'Space') { ensureAudio(); match.humanDive(); }
-    if (e.code === 'KeyC') match.switchDefender();
-    if (e.code === 'KeyR') { /* reserved */ }
+    switch (e.code) {
+      case 'Space': ensureAudio(); primaryAction(); break;
+      case 'KeyK': ensureAudio(); match.humanDive(); break;
+      case 'KeyJ': ensureAudio(); match.humanPass(true); break;
+      case 'KeyQ': ensureAudio(); match.humanStep(); break;
+      case 'KeyE': ensureAudio(); match.humanDummy(); break;
+      case 'KeyC': match.switchDefender(); break;
+      case 'KeyV': cycleCamera(1); break;
+      default: break;
+    }
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -330,7 +447,7 @@ function readInput(dt) {
   if (len > 1) { x /= len; z /= len; }
   match.input.x = x;
   match.input.z = z;
-  match.input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || (touchInput.active && Math.hypot(touchInput.x, touchInput.z) > 0.82);
+  match.input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || (touchInput.active && Math.hypot(touchInput.x, touchInput.z) > 0.82);
 }
 
 // touch joystick
@@ -367,15 +484,22 @@ const stickEnd = (e) => {
 stick.addEventListener('pointerup', stickEnd);
 stick.addEventListener('pointercancel', stickEnd);
 
-document.getElementById('btnAction').addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  ensureAudio();
-  if (match && mode === 'playing') match.humanDive();
-});
-document.getElementById('btnSwitch').addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  if (match && mode === 'playing') match.switchDefender();
-});
+function onButton(id, fn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    if (match && mode === 'playing') fn();
+  });
+}
+onButton('btnAction', () => primaryAction());
+onButton('btnStep', () => match.humanStep());
+onButton('btnDummy', () => match.humanDummy());
+onButton('btnLong', () => match.humanPass(true));
+onButton('btnDive', () => match.humanDive());
+onButton('btnSwitch', () => match.switchDefender());
+onButton('btnCam', () => cycleCamera(1));
 
 // pause / mute buttons in HUD
 const btnPause = document.getElementById('btnPause');
@@ -427,6 +551,22 @@ function handleEvents() {
         break;
       case 'dive':
         sfx.noise(0.08, 1200, 0.05);
+        if (e.withBall) spawnMarker(match.ball.x, match.ball.z, 0x9be564);
+        break;
+      case 'step':
+        sfx.noise(0.05, 700, 0.045);
+        ui.tick('Sidestep');
+        break;
+      case 'dummy':
+        sfx.noise(0.05, 480, 0.035);
+        ui.tick(e.fooled > 0 ? `Dummy · sold ${e.fooled}` : 'Dummy');
+        break;
+      case 'quickball':
+        sfx.whistle('short');
+        ui.tick('Quick play-the-ball');
+        break;
+      case 'nopass':
+        ui.tick('No one to pass to');
         break;
       case 'halftime':
         sfx.whistle('long');
@@ -522,6 +662,10 @@ function frame(now) {
     start,
     stop() { running = false; },
     frame, ui, sfx, camera, renderer, scene,
+    cameras: CAMERAS.map((c) => c.id),
+    cameraName,
+    setCamera,
+    cycleCamera,
     get match() { return match; },
     get mode() { return mode; },
     set demo(v) { demo = v; },
