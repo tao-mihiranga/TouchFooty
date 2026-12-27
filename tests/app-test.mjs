@@ -88,17 +88,34 @@ check('menu demo runs (60 frames)', () => {
   if (app.mode !== 'menu') throw new Error(`mode ${app.mode}`);
 });
 
+check('typing in a name field keeps spaces and does not fire game keys', () => {
+  const input = document.getElementById('nameHome');
+  if (!input) throw new Error('team name field missing');
+  const ev = new dom.window.KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true });
+  input.dispatchEvent(ev);
+  if (ev.defaultPrevented) throw new Error('space is still being swallowed by the game handler');
+  const p = new dom.window.KeyboardEvent('keydown', { code: 'KeyP', bubbles: true });
+  input.dispatchEvent(p);
+  if (app.mode !== 'menu') throw new Error('typing P paused / started the game');
+  const ev2 = new dom.window.KeyboardEvent('keydown', { code: 'KeyS', bubbles: true });
+  input.dispatchEvent(ev2);
+  if (ev2.defaultPrevented) throw new Error('letter keys are being swallowed in a field');
+});
+
 check('warm-up card lists the moves before kick-off', () => {
   click('btnStart');
   step(2);
   const tut = document.getElementById('tutorial');
   if (!tut || tut.classList.contains('hidden')) throw new Error('warm-up card did not open');
   const moves = tut.querySelectorAll('.move');
-  if (moves.length < 6) throw new Error(`only ${moves.length} moves listed`);
+  if (moves.length < 12) throw new Error(`only ${moves.length} moves listed`);
   const keys = [...tut.querySelectorAll('.move kbd')].map((k) => k.textContent);
-  for (const k of ['SPACE', 'Q', 'E', 'J', 'K']) {
+  for (const k of ['W A S D', 'SPACE', 'Q', 'E', 'J', 'K', 'C', '⇧', 'V', 'P / ESC']) {
     if (!keys.includes(k)) throw new Error(`warm-up card missing ${k}`);
   }
+  const tips = tut.querySelectorAll('.tut-tip');
+  if (tips.length < 4) throw new Error(`only ${tips.length} suggestions`);
+  if (!tut.textContent.includes('roll ball')) throw new Error('no roll-ball guidance');
   if (!tut.querySelector('#tutCoach')) throw new Error('no prompt toggle');
   if (app.mode !== 'menu') throw new Error('match should not start before kick off');
   click('btnTutBack');
@@ -283,16 +300,28 @@ check('stamina drains on sprint and the HUD bar follows', () => {
   if (!(w < 100)) throw new Error('stamina bar did not move');
 });
 
-check('pause panel lists cameras and a controls sheet', () => {
+check('pause freezes the screen, rules panel is opt-in', () => {
   dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
   if (app.mode !== 'paused') throw new Error('pause did not open');
+  const freeze = document.getElementById('freeze');
+  if (freeze.classList.contains('hidden')) throw new Error('freeze bar hidden');
+  if (!document.getElementById('pause').classList.contains('hidden')) throw new Error('rules panel should not cover the frozen screen');
+  // the frozen frame still renders: HUD stays up
+  if (document.getElementById('hud').classList.contains('hidden')) throw new Error('hud hidden while frozen');
+
+  click('frzRules');
+  if (document.getElementById('pause').classList.contains('hidden')) throw new Error('rules panel did not open');
   const btns = document.querySelectorAll('#segCam button');
   if (btns.length !== 6) throw new Error(`camera buttons in pause: ${btns.length}`);
   if (!document.querySelector('.key-list')) throw new Error('controls sheet missing');
-  btns[2].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  clickEl(btns[2]);
   if (app.cameraName() !== 'Chase cam') throw new Error(`pause camera pick failed (${app.cameraName()})`);
-  document.getElementById('btnResume').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  click('btnClose');
+  if (!document.getElementById('pause').classList.contains('hidden')) throw new Error('rules panel did not close');
+  if (app.mode !== 'paused') throw new Error('closing the rules resumed the match');
+  click('frzResume');
   if (app.mode !== 'playing') throw new Error('did not resume after camera pick');
+  if (!freeze.classList.contains('hidden')) throw new Error('freeze bar still up');
   app.setCamera(0);
   step(3);
 });
@@ -318,12 +347,16 @@ check('try + celebration + tap restart', () => {
 });
 
 check('pause + resume', () => {
+  const before = { x: app.match.ball.x, z: app.match.ball.z, clock: app.match.timeLeft };
   dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
   if (app.mode !== 'paused') throw new Error(`mode ${app.mode}`);
-  if (document.getElementById('pause').classList.contains('hidden')) throw new Error('pause overlay hidden');
-  step(3);
-  document.getElementById('btnResume').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-  if (app.mode !== 'playing') throw new Error('did not resume');
+  if (document.getElementById('freeze').classList.contains('hidden')) throw new Error('freeze bar hidden');
+  step(6);
+  // frozen means frozen: the sim does not advance while paused
+  if (app.match.ball.x !== before.x || app.match.ball.z !== before.z) throw new Error('ball moved while paused');
+  if (app.match.timeLeft !== before.clock) throw new Error('clock ran while paused');
+  dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { code: 'KeyP', bubbles: true }));
+  if (app.mode !== 'playing') throw new Error('P did not resume');
   step(3);
 });
 
