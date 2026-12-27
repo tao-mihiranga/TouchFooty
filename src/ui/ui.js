@@ -145,7 +145,7 @@ export class UI {
                 ${MATCH_LENGTHS.map((l) => `<button data-k="${l.id}" class="${s.length === l.id ? 'sel' : ''}">${l.label} · ${formatClock(l.seconds)}</button>`).join('')}
               </div>
             </div>
-            <button class="btn-primary" id="btnStart">Kick off →</button>
+            <button class="btn-primary" id="btnStart">Tap off →</button>
           </div>
         </div>
 
@@ -227,9 +227,19 @@ export class UI {
 
   renderPause() {
     this.pauseEl.innerHTML = `
-      <div class="panel">
+      <div class="panel pause-panel">
         <h2>Paused</h2>
-        <p id="pauseSub">Take a breath. The clock is stopped.</p>
+        <p id="pauseSub">The clock is stopped. Here's the rules refresher.</p>
+        <div class="pause-rules">
+          <div class="rule"><span class="n">1</span><div><b>Six touches.</b> A set lasts six touches, then possession is handed over with a roll ball.</div></div>
+          <div class="rule"><span class="n">2</span><div><b>Roll the ball on the mark.</b> After a touch, stop, place the ball and roll it backwards between the legs — not where the defender stood.</div></div>
+          <div class="rule"><span class="n">3</span><div><b>Retreat five metres.</b> Defenders retire 5 m at a roll ball and 10 m at a tap, and may only move once the dummy half takes the ball.</div></div>
+          <div class="rule"><span class="n">4</span><div><b>Pass backwards only.</b> No forward passes and no kicking — the ball must go behind the carrier.</div></div>
+          <div class="rule"><span class="n">5</span><div><b>The dummy half is live bait.</b> The half cannot score, and if the half is touched in possession it is an immediate handover.</div></div>
+          <div class="rule"><span class="n">6</span><div><b>Turnovers:</b> sixth touch, dummy half touched, ball to ground, into touch, or an intercept (which resets the count).</div></div>
+          <div class="rule"><span class="n">7</span><div><b>Score a try.</b> Ground the ball on or over the try line without being touched — 1 point. The conceding team taps off at halfway.</div></div>
+          <div class="rule"><span class="n">8</span><div><b>Touched inside 5 m?</b> You may take the roll ball back to 5 m out from the line.</div></div>
+        </div>
         <div class="buttons">
           <button class="btn-primary" id="btnResume">Resume</button>
           <button class="btn-ghost" id="btnQuit">Quit to menu</button>

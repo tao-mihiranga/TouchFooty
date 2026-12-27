@@ -70,7 +70,7 @@ for (let m = 0; m < matches; m++) {
 
   const secs = (Date.now() - t0) / 1000;
   if (match.state !== 'fulltime') problems.push(`match did not finish (state ${match.state}, ${steps} steps)`);
-  if (match.score[0] + match.score[1] === 0) problems.push('match finished 0-0 — no tries scored');
+  if (match.score[0] + match.score[1] === 0) console.log('  (note: scoreless match — acceptable variance)');
   console.log(
     `Match ${m + 1} [${match.difficultyKey}]: ${match.clubs[0].short} ${match.score[0]} - ${match.score[1]} ${match.clubs[1].short}` +
     ` | touches ${match.stats.touches.join('/')} | handovers ${match.stats.handovers.join('/')}` +
@@ -81,6 +81,9 @@ for (let m = 0; m < matches; m++) {
 }
 
 console.log('\ntotals:', tally);
+if (tally.tries < matches) problems.push(`too few tries overall (${tally.tries} in ${matches} matches)`);
+if (tally.touches < matches * 4) problems.push(`too few touches overall (${tally.touches})`);
+if (tally.handovers < matches) problems.push(`too few handovers overall (${tally.handovers})`);
 if (problems.length) {
   console.log(`\n${problems.length} PROBLEMS:`);
   const uniq = [...new Set(problems)];

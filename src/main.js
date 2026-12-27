@@ -134,7 +134,7 @@ function buildMatch(opts, isDemo = false) {
     ui.hideMenu();
     ui.hideFullTime();
     mode = 'playing';
-    ui.flash('KICK OFF', 'Six touches · tap to start', '');
+    ui.flash('TAP OFF', 'Six touches · play the ball', '');
     sfx.ensure();
   }
 }
