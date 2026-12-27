@@ -34,14 +34,14 @@ html, body {
 }
 /* cheap grade: warm lift at the top, vignette at the corners, faint grain */
 #stage::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  content: ''; position: absolute; inset: 0; pointer-events: none;
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(255,236,190,0.10), transparent 55%),
     radial-gradient(140% 110% at 50% 45%, transparent 42%, rgba(3,12,8,0.42) 100%);
   mix-blend-mode: screen;
 }
 #stage::before {
-  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  content: ''; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(130% 100% at 50% 50%, transparent 55%, rgba(0,0,0,0.38) 100%);
 }
 
