@@ -1,5 +1,5 @@
 import {
-  HALF_L, HALF_W, TRY_END, teamDir, clamp, dist,
+  HALF_L, HALF_W, TRY_END, teamDir, clamp, dist, lerpAngle,
 } from './constants.js';
 
 function steer(p, tx, tz, speed) {
@@ -31,6 +31,13 @@ function nearestOpponent(match, p) {
 
 export function aiUpdate(match, p, dt) {
   if (p.stun > 0) { p.desVx = 0; p.desVz = 0; return; }
+  // sold by a dummy or a step: flat-footed for a beat
+  if (p.deceived > 0 && p.team !== match.possession) {
+    p.desVx *= 0.62;
+    p.desVz *= 0.62;
+    p.sprinting = false;
+    return;
+  }
   const b = match.ball;
   if (p.hasBall) { carrierAI(match, p, dt); return; }
   if (b.mode === 'flight' && b.receiver === p) {
@@ -39,7 +46,14 @@ export function aiUpdate(match, p, dt) {
     return;
   }
   if (p.team === match.possession) supportAI(match, p, dt);
-  else defenceAI(match, p, dt);
+  else {
+    defenceAI(match, p, dt);
+    // defenders stay square to the ball while shuffling
+    const bx = b.x - p.x, bz = b.z - p.z;
+    if (Math.hypot(bx, bz) > 0.7) {
+      p.facing = lerpAngle(p.facing, Math.atan2(bx, bz), 1 - Math.exp(-9 * dt));
+    }
+  }
 }
 
 // --------------------------------------------------------------- attack
@@ -103,6 +117,16 @@ function carrierAI(match, p, dt) {
   p.sprinting = sprinting;
   const burst = toLine < 12 ? 1.07 : 1.02;
   steer(p, targetX, p.z + dir * 12, (sprinting ? diff.sprint : diff.speed) * burst);
+
+  // ---- use the feet: a step or a dummy when a defender closes ----
+  if (near && match.holdTime > 0.22) {
+    const side = Math.abs(p.x - near.x) < 0.2 ? (p.aiJitter > 0 ? 1 : -1) : Math.sign(p.x - near.x);
+    if (nd < 2.9 && p.stepCd <= 0 && Math.random() < 0.35 * dt) {
+      match.stepPlayer(p, side, dir * 0.15);
+    } else if (nd < 3.2 && p.dummyCd <= 0 && Math.random() < 0.06 * dt) {
+      match.dummyPlayer(p);
+    }
+  }
 
   // ---- passing ----
   if (target && match.holdTime > 0.42) {

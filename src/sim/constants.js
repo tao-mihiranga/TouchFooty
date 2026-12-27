@@ -12,6 +12,20 @@ export const TOUCH_RADIUS = 1.2; // metres
 export const PLAYER_RADIUS = 0.45;
 
 // speeds in m/s
+// player skills / movement tuning
+export const MOVES = {
+  stepImpulse: 5.4,     // m/s added on a sidestep
+  stepCooldown: 0.85,
+  stepBoost: 0.4,       // seconds of top-speed boost after a step
+  stepStamina: 7,
+  dummyCooldown: 1.35,
+  dummyRadius: 5.5,
+  dummyFool: 0.38,
+  diveImpulse: 2.8,
+  longPassBonus: 1.9,
+};
+export const STAMINA = { max: 100, drain: 15, regen: 19, sprintFloor: 4 };
+
 export const SPEED = {
   human: 7.4,
   humanSprint: 9.1,

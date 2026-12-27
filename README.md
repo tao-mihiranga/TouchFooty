@@ -32,15 +32,69 @@ The root `index.html` is the Vite entry point — it loads `/src/main.js`, which
 | Key | Action |
 | --- | --- |
 | `W A S D` / arrows | run (field-relative: `W` attacks the far try line) |
-| `Shift` | sprint |
-| `Space` | **pass** backwards (hold a direction to pick the side) / **dive** at the ball carrier in defence |
+| `Shift` | sprint — burns stamina, so pick your moment |
+| `Space` | the context button: **pass** backwards when your side has it, **quick play-the-ball** at your own restart, **dive** at the ball in defence |
+| `J` | long / cut-out pass (flatter and further than a normal pass) |
+| `Q` | **sidestep** — a sharp cut that wrong-foots the nearest defender |
+| `E` | **dummy** — sell the pass to freeze the defenders in front of you |
+| `K` | **dive** — ground the ball on the line, or dive on a loose ball |
 | `C` | switch to the next defender |
+| `V` | cycle camera · `1`–`6` pick one directly |
 | `P` / `Esc` | pause |
 | `M` | mute |
 
-On a phone or tablet you get a virtual stick and PASS / SWITCH buttons automatically.
+On a phone or tablet you get a virtual stick plus GO (the context button), STEP, DUMMY, LONG, SWCH and CAM buttons automatically.
+
+### Moves
+
+| Move | What it does | Cost |
+| --- | --- | --- |
+| Sidestep (`Q`) | +5.4 m/s lateral burst and a 14% speed lift for 0.4 s; the nearest defender is wrong-footed for ~0.2 s | 7 stamina, 0.85 s cooldown |
+| Dummy (`E`) | freezes every defender inside 5.5 m in front of you for 0.38 s — the classic "show and go" | 1.35 s cooldown |
+| Long pass (`J`) | picks a wider/deeper target and throws it flatter, for beating a compressed line | — |
+| Dive (`K`) | with the ball: lunge at the try line and ground the ball (a 0.1 s grounding window instead of 0.24 s); without it: dive at the ball | — |
+| Quick play-the-ball (`Space` at your restart) | rushes your own roll ball and catches defenders who are still walking back | — |
+| Sprint (`Shift`) | 100 stamina, 15/s drain, 19/s regen; the HUD bar goes amber then red and sprint is cut off at 4 | stamina |
+
+The AI uses the same moves — it steps and dummies when a defender closes, and now and then rushes its own play-the-ball.
+
+### Cameras
+
+Six rigs, cycled with `V` or picked with `1`–`6` (also in the pause panel):
+
+| Key | Camera | Look |
+| --- | --- | --- |
+| `1` | Broadcast | the classic TV angle, high and side-on, tracking up and down the field |
+| `2` | Behind ball | low and behind the attacking side looking downfield |
+| `3` | Chase cam | over the shoulder of the player you are steering |
+| `4` | High wide | coaching-box view with the whole line in frame |
+| `5` | Sideline | across the field from the far touchline |
+| `6` | Orbit | slow orbit for showing off the field |
+
+The camera label sits above the minimap, and each rig keeps the ball in frame (there is a test for exactly that).
 
 You always control the ball carrier in possession and the nearest defender without it. The big ring under a player marks who you have, the yellow ring marks your pass target, and the yellow line across the field shows the defensive retreat line during a restart.
+
+## What you are looking at
+
+Everything is generated in code — there are no image or model files in the repo, which is
+what keeps the single-file build self-contained.
+
+- **Players** are articulated humanoids: separate thigh/shin/knee and upper-arm/forearm/elbow
+  rigs, hands, boots with studs, a full head (nose, ears, eyes, brows, mouth), four hair styles,
+  a club jersey with shoulder yoke, collar, side panels and a numbered back, shorts with a
+  contrast stripe, socks with a band, and per-player build/skin/hair variation. Contact shadows
+  keep them readable when dynamic shadows are off.
+- **The ground** is a 1024² procedural pitch: mowing bands, blade grain, touchline wear, a
+  bump map for the light, painted in-goal lettering, 5/10 m guides, hash marks, ring and centre
+  spot, plus corner flags on the apron.
+- **Around it**: advertising boards on posts, four dugouts with seated subs, a trainer, kit bags,
+  an esky and bottles, a five-tier grandstand with aisles and stair rails, ~3.5 k instanced
+  spectators (bodies and heads), hanging banners, a big screen, a broadcast camera platform and
+  four floodlight towers with additive glow.
+- **Light**: a sun with soft shadow maps, hemisphere fill, sky bounce, a gradient sky dome with a
+  sun disc and halo, drifting cloud cards, plus a light CSS grade (vignette and warm lift) over
+  the canvas.
 
 ## The rules in the game
 
@@ -72,7 +126,8 @@ src/
     avatar.js     low-poly players with procedural run/touch/roll animation
   ui/ui.js        broadcast HUD, minimap, menus, full-time stats
   audio.js        WebAudio synthesis (whistle, touch, pass, try, crowd)
-  app.js          chase camera, input, effects, game loop (renderer injected)
+  app.js          camera rigs, input, effects, game loop (renderer injected)
+  render/textures.js  every surface: turf, ball, decals, clouds, crowd banners
   main.js         boots the world + app, with visible failure screens
 scripts/
   build-standalone.mjs  bundles everything into touch-footy-3d.html

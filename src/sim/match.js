@@ -1,7 +1,7 @@
 import {
   HALF_L, HALF_W, TRY_END, MAX_TOUCHES, RETREAT_ROLL, RETREAT_TAP,
-  TOUCH_RADIUS, SPEED, DIFFICULTY, CLUBS, clamp, lerp, lerpAngle, dist,
-  teamDir,
+  TOUCH_RADIUS, SPEED, DIFFICULTY, CLUBS, MOVES, STAMINA,
+  clamp, lerp, lerpAngle, dist, teamDir,
 } from './constants.js';
 import { aiUpdate } from './ai.js';
 
@@ -35,6 +35,17 @@ export class Player {
     this.aiTimer = 0;
     this.aiJitter = Math.random() * 2 - 1;
     this.lastTouchBy = null;
+    // movement skills
+    this.stamina = STAMINA.max;
+    this.staminaMax = STAMINA.max;
+    this.stepCd = 0;
+    this.dummyCd = 0;
+    this.stepAnim = 0;
+    this.stepSide = 0;
+    this.dummyAnim = 0;
+    this.stepBoost = 0;
+    this.deceived = 0;
+    this.groundBoost = 0;
   }
   get speed() { return Math.hypot(this.vx, this.vz); }
 }
@@ -278,6 +289,13 @@ export class Match {
       p.rollAnim = Math.max(0, p.rollAnim - dt * 1.4);
       p.receiving = Math.max(0, p.receiving - dt);
       p.groundAnim = Math.max(0, p.groundAnim - dt);
+      p.stepCd = Math.max(0, p.stepCd - dt);
+      p.dummyCd = Math.max(0, p.dummyCd - dt);
+      p.stepAnim = Math.max(0, p.stepAnim - dt * 3);
+      p.dummyAnim = Math.max(0, p.dummyAnim - dt * 2.2);
+      p.stepBoost = Math.max(0, p.stepBoost - dt);
+      p.deceived = Math.max(0, p.deceived - dt);
+      p.groundBoost = Math.max(0, p.groundBoost - dt);
     }
 
     switch (this.state) {
@@ -383,6 +401,11 @@ export class Match {
       }
     }
 
+    if (!sp.handedOver && !sp.rushed && sp.team !== this.humanTeam && sp.t > 0.3) {
+      sp.aiDecision = true;
+      if (Math.random() < 0.02) this.rushSetPiece();
+    }
+
     if (!sp.handedOver && sp.t >= sp.handAt) {
       sp.handedOver = true;
       const receiver = sp.type === 'rollball' ? sp.dummy : sp.taker;
@@ -475,15 +498,26 @@ export class Match {
     let mx = this.input.x, mz = this.input.z;
     const len = Math.hypot(mx, mz);
     if (len > 0.01) { mx /= len; mz /= len; } else { mx = 0; mz = 0; }
-    const sprint = this.input.sprint && len > 0.01;
+    const sprint = this.input.sprint && len > 0.01 && p.stamina > STAMINA.sprintFloor;
     p.sprinting = sprint;
+    if (sprint) p.stamina = Math.max(0, p.stamina - STAMINA.drain * dt);
+    else p.stamina = Math.min(p.staminaMax, p.stamina + STAMINA.regen * dt);
+
     let speed;
     if (p.hasBall) speed = sprint ? SPEED.humanBallSprint : SPEED.humanBall;
     else speed = sprint ? SPEED.humanSprint : SPEED.human;
-    if (p.dive > 0) speed *= 0.55;
+    if (p.stepBoost > 0) speed *= 1.14;
+    if (p.dive > 0) speed *= 0.62;
     p.desVx = mx * speed;
     p.desVz = mz * speed;
-    if (len > 0.01) {
+    if (p.stun > 0.1) return;
+    if (p.team !== this.possession) {
+      // defenders stay square to the ball while shuffling
+      const bx = this.ball.x - p.x, bz = this.ball.z - p.z;
+      if (Math.hypot(bx, bz) > 0.3) {
+        p.facing = lerpAngle(p.facing, Math.atan2(bx, bz), 1 - Math.exp(-9 * dt));
+      }
+    } else if (len > 0.01) {
       const desired = Math.atan2(mx, mz);
       p.facing = lerpAngle(p.facing, desired, 1 - Math.exp(-14 * dt));
     }
@@ -654,7 +688,7 @@ export class Match {
     defender.grace = 0.3;
   }
 
-  bestPassTarget(carrier, dirX = 0, dirZ = 0) {
+  bestPassTarget(carrier, dirX = 0, dirZ = 0, longBall = false) {
     if (!carrier) return null;
     const dir = teamDir(carrier.team);
     const mates = this.teams[carrier.team].players;
@@ -673,6 +707,8 @@ export class Match {
       for (const o of opps) open = Math.min(open, dist(o.x, o.z, m.x, m.z));
       // prefer support that is open, close-ish, and not too far behind
       let score = open * 1.35 - behind * 0.32 - d * 0.12;
+      // a cut-out ball deliberately looks for the far man
+      if (longBall) score += d * MOVES.longPassBonus - (open < 4 ? 25 : 0);
       if (wantsDir) {
         const il = 1 / Math.max(d, 0.001);
         const align = (dx * il) * dirX + (dz * il) * dirZ;
@@ -688,11 +724,80 @@ export class Match {
     return best;
   }
 
+  // ---- sidestep: a sharp cut that wrong-foots the nearest defender ----
+  stepPlayer(p, dirX = 0, dirZ = 0) {
+    if (!p || p.stun > 0 || p.stepCd > 0) return false;
+    if (p.stamina < 8) return false;
+    let dx = dirX, dz = dirZ;
+    if (Math.hypot(dx, dz) < 0.2) {
+      // default to stepping off the right foot
+      dx = Math.cos(p.facing);
+      dz = -Math.sin(p.facing);
+    }
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    p.vx += dx * MOVES.stepImpulse;
+    p.vz += dz * MOVES.stepImpulse;
+    p.stepCd = MOVES.stepCooldown;
+    p.stepAnim = 1;
+    p.stepSide = Math.sign(dx * Math.cos(p.facing) - dz * Math.sin(p.facing)) || 1;
+    p.stepBoost = MOVES.stepBoost;
+    p.stamina = Math.max(0, p.stamina - MOVES.stepStamina);
+    let near = null, nd = 3.4;
+    for (const d of this.teams[1 - p.team].players) {
+      const dd = dist(d.x, d.z, p.x, p.z);
+      if (dd < nd) { nd = dd; near = d; }
+    }
+    if (near) near.deceived = Math.max(near.deceived, 0.24);
+    this.emit('step', { playerId: p.id, x: p.x, z: p.z, team: p.team });
+    return true;
+  }
+
+  // ---- dummy: show the ball to freeze the defence ----
+  dummyPlayer(p) {
+    if (!p || !p.hasBall || p.dummyCd > 0) return false;
+    p.dummyCd = MOVES.dummyCooldown;
+    p.dummyAnim = 1;
+    const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+    let fooled = 0;
+    for (const d of this.teams[1 - p.team].players) {
+      const dx = d.x - p.x, dz = d.z - p.z;
+      const dd = Math.hypot(dx, dz);
+      if (dd > MOVES.dummyRadius || dd < 0.01) continue;
+      if ((dx / dd) * fx + (dz / dd) * fz < 0.05) continue; // only in front
+      d.deceived = Math.max(d.deceived, MOVES.dummyFool);
+      fooled++;
+    }
+    this.dummyCount = (this.dummyCount || 0) + 1;
+    this.emit('dummy', { playerId: p.id, team: p.team, fooled });
+    return true;
+  }
+
+  humanStep() {
+    if (!this.humanControl) return;
+    this.stepPlayer(this.controlled, this.input.x, this.input.z);
+  }
+
+  humanDummy() {
+    if (!this.humanControl) return;
+    this.dummyPlayer(this.controlled);
+  }
+
+  // ---- dive: lunge at the line with the ball, or at the carrier without it ----
   humanDive() {
     if (!this.humanControl) return;
     const p = this.controlled;
-    if (!p) return;
-    if (p.hasBall) { this.humanPass(); return; }
+    if (!p || p.stun > 0) return;
+    if (p.hasBall) {
+      if (p.dive > 0.2) return;
+      const dir = teamDir(p.team);
+      p.dive = 1;
+      p.groundBoost = 0.55;
+      p.vz += dir * MOVES.diveImpulse;
+      p.vx += (p.vx > 0 ? 1 : -1) * 0.4;
+      this.emit('dive', { playerId: p.id, withBall: true });
+      return;
+    }
     if (p.dive > 0.2) return;
     p.dive = 1;
     const dx = this.ball.x - p.x, dz = this.ball.z - p.z;
@@ -701,14 +806,32 @@ export class Match {
     p.vz += (dz / d) * 3.6;
     p.desVx = (dx / d) * SPEED.humanSprint;
     p.desVz = (dz / d) * SPEED.humanSprint;
-    this.emit('dive', { playerId: p.id });
+    this.emit('dive', { playerId: p.id, withBall: false });
   }
 
-  humanPass() {
+  // ---- quick play-the-ball: rush the restart and catch the defence napping ----
+  rushSetPiece() {
+    const sp = this.setpiece;
+    if (this.state !== 'setpiece' || !sp || sp.rushed || sp.t < 0.08) return false;
+    sp.rushed = true;
+    sp.handAt = Math.min(sp.handAt, sp.t + 0.04);
+    sp.duration = Math.min(sp.duration, sp.t + 0.16);
+    let caught = 0;
+    for (const d of this.teams[1 - sp.team].players) {
+      if (Math.hypot(d.x - d.slot.x, d.z - d.slot.z) > 0.9) {
+        d.deceived = Math.max(d.deceived, 0.4);
+        caught++;
+      }
+    }
+    this.emit('quickball', { team: sp.team, caught });
+    return true;
+  }
+
+  humanPass(longBall = false) {
     if (!this.humanControl) return;
     const p = this.controlled;
     if (!p || !p.hasBall) return;
-    const t = this.bestPassTarget(p, this.input.x, this.input.z);
+    const t = this.bestPassTarget(p, this.input.x, this.input.z, longBall);
     if (!t) { this.emit('nopass', {}); return; }
     this.startPass(p, t);
   }
@@ -801,8 +924,9 @@ export class Match {
       }
       // in the act of grounding the ball: a touch now cannot deny the try
       if (this.tryTimer === 0) {
-        this.tryTimer = 0.24;
-        c.grace = 0.24;
+        const quick = c.groundBoost > 0;
+        this.tryTimer = quick ? 0.1 : 0.24;
+        c.grace = this.tryTimer;
         c.dive = 1;
         this.emit('grounding', { playerId: c.id, team: c.team });
       }

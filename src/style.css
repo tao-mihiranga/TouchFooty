@@ -27,8 +27,23 @@ html, body {
   touch-action: none;
 }
 
-#stage { position: fixed; inset: 0; }
-#stage canvas { display: block; width: 100%; height: 100%; }
+#stage { position: fixed; inset: 0; background: #0a1a12; }
+#stage canvas {
+  display: block; width: 100%; height: 100%;
+  filter: saturate(1.06) contrast(1.03);
+}
+/* cheap grade: warm lift at the top, vignette at the corners, faint grain */
+#stage::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255,236,190,0.10), transparent 55%),
+    radial-gradient(140% 110% at 50% 45%, transparent 42%, rgba(3,12,8,0.42) 100%);
+  mix-blend-mode: screen;
+}
+#stage::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(130% 100% at 50% 50%, transparent 55%, rgba(0,0,0,0.38) 100%);
+}
 
 #ui { position: fixed; inset: 0; pointer-events: none; }
 
@@ -167,6 +182,77 @@ html, body {
 .touchbar .poss .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 .touchbar .poss.defend { background: rgba(255, 93, 93, 0.16); }
 .touchbar .poss.defend .dot { background: #ff5d5d; box-shadow: 0 0 8px #ff5d5d; }
+
+
+/* stamina meter */
+.stam { margin-top: 9px; }
+.stam .label { font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+.stam-track {
+  margin-top: 5px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.12);
+  overflow: hidden;
+}
+.stam-track i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #46e08a, #9be564);
+  transition: width 0.12s linear, background 0.25s ease;
+}
+.stam.mid .stam-track i { background: linear-gradient(90deg, #ffd166, #ffb340); }
+.stam.low .stam-track i { background: linear-gradient(90deg, #ff7a6b, #ff4d4d); }
+.stam.low { animation: stamPulse 0.9s ease-in-out infinite; }
+@keyframes stamPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
+
+/* camera chip on the minimap */
+.minimap .mm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 1px 2px 6px; }
+.minimap .mm-label { position: static; font-size: 8px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255,255,255,0.45); }
+.cam-chip {
+  font-size: 8px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #06210f; background: var(--accent);
+  padding: 3px 7px; border-radius: 20px;
+}
+
+/* touch action pad */
+.touch-controls .action-stack {
+  position: absolute; right: 14px; bottom: 106px;
+  display: flex; gap: 6px; align-items: flex-end;
+  pointer-events: none;
+}
+.touch-controls .action.secondary.mini {
+  position: static;
+  width: 48px; height: 44px; border-radius: 12px;
+  font-size: 8.5px; letter-spacing: 0.06em;
+  pointer-events: auto;
+}
+
+/* pause: camera picker + control sheet */
+.pause-ctl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 14px 0 4px;
+}
+.pause-ctl h3 {
+  margin: 0 0 8px;
+  font-size: 9.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted);
+}
+.key-list { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: #cfe6d8; }
+.key-list b {
+  display: inline-block; min-width: 46px;
+  color: #fff; font-weight: 800;
+}
+.key-list span { display: flex; gap: 8px; align-items: baseline; }
+@media (max-width: 640px) {
+  .pause-ctl { grid-template-columns: 1fr; }
+  .touch-controls .action-stack { right: 8px; bottom: 104px; gap: 4px; }
+  .touch-controls .action.secondary.mini { width: 38px; height: 38px; font-size: 7.5px; letter-spacing: 0.02em; }
+  .touch-controls .stick { left: 16px; bottom: 22px; width: 108px; height: 108px; }
+  .touch-controls .action { right: 16px; bottom: 26px; }
+}
 
 /* hint + minimap */
 .hint {

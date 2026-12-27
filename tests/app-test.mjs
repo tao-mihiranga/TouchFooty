@@ -81,9 +81,10 @@ check('start match from menu', () => {
   if (document.getElementById('hud').classList.contains('hidden')) throw new Error('hud hidden');
 });
 
+const press = (code) => dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { code, bubbles: true }));
+const release = (code) => dom.window.dispatchEvent(new dom.window.KeyboardEvent('keyup', { code, bubbles: true }));
+
 check('keyboard play: 400 frames of running + passing', () => {
-  const press = (code) => dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { code, bubbles: true }));
-  const release = (code) => dom.window.dispatchEvent(new dom.window.KeyboardEvent('keyup', { code, bubbles: true }));
   press('KeyW'); press('ShiftLeft');
   for (let i = 0; i < 400; i++) {
     if (i % 37 === 0) { press('Space'); }
@@ -94,6 +95,133 @@ check('keyboard play: 400 frames of running + passing', () => {
   const m = app.match;
   if (!Number.isFinite(m.ball.x)) throw new Error('ball position NaN');
   if (!document.getElementById('clock').textContent.match(/\d/)) throw new Error('clock not updating');
+});
+
+check('human can pass: SPACE releases the ball', () => {
+  const m = app.match;
+  const p = m.teams[0].players[2];
+  m.giveBall(p, false);
+  m.state = 'live';
+  m.tryTimer = 0;
+  m.touches = 0;
+  p.x = 0; p.z = 0; p.grace = 3; p.vx = 0; p.vz = 0;
+  m.ball.x = 0; m.ball.z = 0;
+  const mate = m.teams[0].players[4];
+  mate.x = 2; mate.z = 7; mate.grace = 0.5;
+  const before = m.stats.passes[0];
+  press('Space');
+  step(2);
+  release('Space');
+  if (m.stats.passes[0] <= before) throw new Error('SPACE did not produce a pass');
+  if (m.ball.mode !== 'flight' && !m.ball.carrier) throw new Error('ball vanished after the pass');
+  step(45);
+});
+
+check('move set: Q step, E dummy, J long pass, K dive', () => {
+  const m = app.match;
+  const p = m.teams[0].players[3];
+  m.giveBall(p, false);
+  m.state = 'live';
+  m.tryTimer = 0;
+  p.x = 0; p.z = 0; p.grace = 4; p.vx = 0; p.vz = 0; p.stepCd = 0; p.dummyCd = 0;
+  m.ball.x = 0; m.ball.z = 0;
+  const mate = m.teams[0].players[5];
+  mate.x = 4; mate.z = 9; mate.grace = 0.5;
+
+  press('KeyQ'); step(1); release('KeyQ');
+  if (!(p.stepCd > 0)) throw new Error('Q did not trigger a sidestep');
+  if (!(Math.hypot(p.vx, p.vz) > 0.5)) throw new Error('sidestep gave no burst');
+
+  const cd = p.dummyCd;
+  press('KeyE'); step(1); release('KeyE');
+  if (p.dummyCd === cd) throw new Error('E did not trigger a dummy');
+
+  const passes = m.stats.passes[0];
+  press('KeyJ'); step(2); release('KeyJ');
+  if (m.stats.passes[0] <= passes) throw new Error('J did not throw a long pass');
+
+  step(30);
+  const q = m.controlled;
+  q.grace = 4;
+  press('KeyK'); step(1); release('KeyK');
+  if (!(q.dive > 0)) throw new Error('K did not dive');
+  step(40);
+});
+
+check('six camera rigs cycle with V and digits', () => {
+  const seen = [];
+  for (let i = 0; i < 6; i++) {
+    press('KeyV');
+    step(3);
+    release('KeyV');
+    const label = document.getElementById('camLabel').textContent;
+    if (!label) throw new Error('camera label empty');
+    seen.push(label);
+    const c = app.camera;
+    if (!Number.isFinite(c.position.x) || !Number.isFinite(c.position.y) || !Number.isFinite(c.position.z)) {
+      throw new Error(`camera ${label} has NaN position`);
+    }
+    if (c.position.y < 1.2) throw new Error(`camera ${label} is under the turf (y=${c.position.y.toFixed(2)})`);
+  }
+  if (new Set(seen).size !== 6) throw new Error(`expected 6 distinct cameras, got ${JSON.stringify(seen)}`);
+  if (app.cameras.length !== 6) throw new Error('camera list length wrong');
+  press('Digit4'); step(3); release('Digit4');
+  if (document.getElementById('camLabel').textContent !== 'High wide') throw new Error('Digit4 did not select High wide');
+});
+
+check('every camera keeps the ball in frame', () => {
+  const m = app.match;
+  m.giveBall(m.teams[0].players[0], false);
+  m.state = 'live';
+  m.tryTimer = 0;
+  step(30);
+  const cam = app.camera;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < app.cameras.length; i++) {
+    app.setCamera(i);
+    step(6);
+    cam.updateMatrixWorld(true);
+    v.set(m.ball.x, 1.0, m.ball.z).project(cam);
+    if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) throw new Error(`${app.cameraName()}: projection NaN`);
+    if (v.z > 1) throw new Error(`${app.cameraName()}: ball is behind the camera`);
+    if (Math.abs(v.x) > 1.12 || Math.abs(v.y) > 1.12) {
+      throw new Error(`${app.cameraName()}: ball off screen at ndc(${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
+    }
+  }
+  app.setCamera(0);
+  step(4);
+});
+
+check('stamina drains on sprint and the HUD bar follows', () => {
+  const m = app.match;
+  const p = m.teams[0].players[1];
+  m.giveBall(p, false);
+  m.state = 'live';
+  m.tryTimer = 0;
+  p.x = 0; p.z = 0; p.grace = 12; p.vx = 0; p.vz = 0;
+  m.ball.x = 0; m.ball.z = 0;
+  const s0 = p.stamina;
+  press('KeyW'); press('ShiftLeft');
+  step(90);
+  release('ShiftLeft'); release('KeyW');
+  if (!(p.stamina < s0 - 1)) throw new Error(`stamina did not drain (${s0} -> ${p.stamina})`);
+  const w = parseFloat(document.getElementById('stamBar').style.width);
+  if (!(w >= 0 && w <= 100)) throw new Error(`stamina bar width ${w}`);
+  if (!(w < 100)) throw new Error('stamina bar did not move');
+});
+
+check('pause panel lists cameras and a controls sheet', () => {
+  dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+  if (app.mode !== 'paused') throw new Error('pause did not open');
+  const btns = document.querySelectorAll('#segCam button');
+  if (btns.length !== 6) throw new Error(`camera buttons in pause: ${btns.length}`);
+  if (!document.querySelector('.key-list')) throw new Error('controls sheet missing');
+  btns[2].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  if (app.cameraName() !== 'Chase cam') throw new Error(`pause camera pick failed (${app.cameraName()})`);
+  document.getElementById('btnResume').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  if (app.mode !== 'playing') throw new Error('did not resume after camera pick');
+  app.setCamera(0);
+  step(3);
 });
 
 check('try + celebration + tap restart', () => {

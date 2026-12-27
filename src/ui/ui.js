@@ -6,6 +6,8 @@ export class UI {
   constructor(root) {
     this.root = root;
     this.settings = { club: 0, opponent: 1, difficulty: 'normal', length: 'quick' };
+    this.cameras = ['Broadcast', 'Behind ball', 'Chase cam', 'High wide', 'Sideline', 'Orbit'];
+    this.camIndex = 0;
     this.flashEl = null;
     this.tickerEl = null;
     this.build();
@@ -39,13 +41,17 @@ export class UI {
             <span class="count" id="touchCount">1 / 6</span>
           </div>
           <div class="pips" id="pips"></div>
+          <div class="stam">
+            <span class="label">Stamina</span>
+            <div class="stam-track"><i id="stamBar"></i></div>
+          </div>
           <div class="poss" id="poss"><span class="dot"></span><span id="possText">Your ball</span></div>
         </div>
 
         <div class="hint" id="hint"></div>
 
         <div class="minimap">
-          <div class="mm-label">Field</div>
+          <div class="mm-head"><span class="mm-label">Field</span><span class="cam-chip" id="camLabel">Broadcast</span></div>
           <canvas id="minimap" width="236" height="150"></canvas>
         </div>
 
@@ -58,8 +64,14 @@ export class UI {
 
         <div class="touch-controls">
           <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
-          <button class="action" id="btnAction">PASS</button>
-          <button class="action secondary" id="btnSwitch">SWITCH</button>
+          <div class="action-stack">
+            <button class="action secondary mini" id="btnStep">STEP</button>
+            <button class="action secondary mini" id="btnDummy">DUMMY</button>
+            <button class="action secondary mini" id="btnLong">LONG</button>
+            <button class="action secondary mini" id="btnSwitch">SWCH</button>
+            <button class="action secondary mini" id="btnCam">CAM</button>
+          </div>
+          <button class="action" id="btnAction">GO</button>
         </div>
       </div>
 
@@ -75,6 +87,9 @@ export class UI {
     this.flashEl = this.root.querySelector('#flash');
     this.tickerEl = this.root.querySelector('#ticker');
     this.pipsEl = this.root.querySelector('#pips');
+    this.stamBar = this.root.querySelector('#stamBar');
+    this.stamWrap = this.root.querySelector('.stam');
+    this.camLabel = this.root.querySelector('#camLabel');
     this.mm = this.root.querySelector('#minimap').getContext('2d');
 
     for (let i = 0; i < MAX_TOUCHES; i++) {
@@ -116,7 +131,7 @@ export class UI {
           <span class="eyebrow">● NRL-style Touch Football</span>
           <h1 class="title">Touch<br><span class="accent">Footy 3D</span></h1>
           <p class="subtitle">Six a side. Six touches. Roll the ball, retreat five, and find the gap.
-          A full 3D game of Australian touch football built on the real rules — no kicking, no tackling, just speed and shape.</p>
+          A full 3D game of Australian touch football built on the real rules — no kicking, no tackling, just speed, shape, sidesteps and six camera angles.</p>
           <div class="chips">
             <span class="chip">70 × 50 m field</span>
             <span class="chip">6 v 6</span>
@@ -161,12 +176,22 @@ export class UI {
             </div>
           </div>
           <div class="side-card" style="margin-top:14px">
+            <h3>Your skill set</h3>
+            <div class="controls-grid">
+              <div class="ctrl"><kbd>SPACE</kbd> pass · quick play-the-ball</div>
+              <div class="ctrl"><kbd>J</kbd> long pass (hold the width)</div>
+              <div class="ctrl"><kbd>Q</kbd> sidestep — wrong-foot the defender</div>
+              <div class="ctrl"><kbd>E</kbd> dummy — sell the pass</div>
+              <div class="ctrl"><kbd>K</kbd> dive — ground the ball on the line</div>
+            </div>
+          </div>
+          <div class="side-card" style="margin-top:14px">
             <h3>Controls</h3>
             <div class="controls-grid">
               <div class="ctrl"><kbd>W A S D</kbd> run</div>
-              <div class="ctrl"><kbd>⇧</kbd> sprint</div>
-              <div class="ctrl"><kbd>SPACE</kbd> pass / dive</div>
+              <div class="ctrl"><kbd>⇧</kbd> sprint (stamina)</div>
               <div class="ctrl"><kbd>C</kbd> switch defender</div>
+              <div class="ctrl"><kbd>V</kbd> camera · <kbd>1</kbd>–<kbd>6</kbd> pick</div>
               <div class="ctrl"><kbd>P</kbd> pause</div>
               <div class="ctrl"><kbd>M</kbd> mute</div>
             </div>
@@ -240,12 +265,41 @@ export class UI {
           <div class="rule"><span class="n">7</span><div><b>Score a try.</b> Ground the ball on or over the try line without being touched — 1 point. The conceding team taps off at halfway.</div></div>
           <div class="rule"><span class="n">8</span><div><b>Touched inside 5 m?</b> You may take the roll ball back to 5 m out from the line.</div></div>
         </div>
+        <div class="pause-ctl">
+          <div class="ctl-col">
+            <h3>Camera</h3>
+            <div class="seg" id="segCam"></div>
+          </div>
+          <div class="ctl-col">
+            <h3>Controls</h3>
+            <div class="key-list">
+              <span><b>W A S D</b> run</span>
+              <span><b>SHIFT</b> sprint (costs stamina)</span>
+              <span><b>SPACE</b> pass · quick play-the-ball</span>
+              <span><b>J</b> long pass</span>
+              <span><b>Q</b> sidestep · <b>E</b> dummy</span>
+              <span><b>K</b> dive (touch / try line)</span>
+              <span><b>C</b> switch defender · <b>V</b> camera</span>
+            </div>
+          </div>
+        </div>
         <div class="buttons">
           <button class="btn-primary" id="btnResume">Resume</button>
           <button class="btn-ghost" id="btnQuit">Quit to menu</button>
         </div>
       </div>
     `;
+    const segCam = this.pauseEl.querySelector('#segCam');
+    if (segCam) {
+      segCam.innerHTML = this.cameras.map((c, i) =>
+        `<button data-i="${i}"${i === this.camIndex ? ' class="sel"' : ''}>${c}</button>`).join('');
+      segCam.querySelectorAll('button').forEach((b) => {
+        b.addEventListener('click', () => {
+          segCam.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+          this.onCamera && this.onCamera(Number(b.dataset.i));
+        });
+      });
+    }
     this.pauseEl.querySelector('#btnResume').addEventListener('click', () => this.onResume && this.onResume());
     this.pauseEl.querySelector('#btnQuit').addEventListener('click', () => this.onQuit && this.onQuit());
   }
@@ -332,6 +386,26 @@ export class UI {
     while (this.tickerEl.children.length > 3) this.tickerEl.firstChild.remove();
   }
 
+  setCamera(name) {
+    if (this.camLabel) this.camLabel.textContent = name;
+  }
+
+  setCameraList(list, index) {
+    this.cameras = list;
+    this.camIndex = index;
+  }
+
+  updateStamina(player) {
+    if (!this.stamBar) return;
+    const max = player && player.staminaMax ? player.staminaMax : 100;
+    const v = player ? Math.max(0, Math.min(1, player.stamina / max)) : 1;
+    this.stamBar.style.width = (v * 100).toFixed(1) + '%';
+    if (this.stamWrap) {
+      this.stamWrap.classList.toggle('low', v < 0.25);
+      this.stamWrap.classList.toggle('mid', v >= 0.25 && v < 0.55);
+    }
+  }
+
   updateHint(match) {
     const el = this.el.hint;
     if (!el) return;
@@ -342,11 +416,14 @@ export class UI {
       return;
     }
     if (attacking) {
+      const nearLine = Math.abs(match.ball.z) > 26;
       el.innerHTML = dh
-        ? `<span class="key"><b>SPACE</b> pass off the half</span><span class="key"><b>⇧</b> dart</span><span class="key">Don't get touched!</span>`
-        : `<span class="key"><b>SPACE</b> pass backwards</span><span class="key"><b>⇧</b> sprint</span><span class="key"><b>W A S D</b> find the gap</span>`;
+        ? `<span class="key"><b>SPACE</b> pass off the half</span><span class="key"><b>J</b> long ball</span><span class="key">Don't get touched!</span>`
+        : nearLine
+          ? `<span class="key"><b>K</b> dive for the line</span><span class="key"><b>Q</b> step</span><span class="key"><b>E</b> dummy</span>`
+          : `<span class="key"><b>SPACE</b> pass</span><span class="key"><b>Q</b> step</span><span class="key"><b>E</b> dummy</span><span class="key"><b>⇧</b> sprint</span>`;
     } else {
-      el.innerHTML = `<span class="key"><b>SPACE</b> dive tackle</span><span class="key"><b>C</b> switch defender</span><span class="key"><b>⇧</b> sprint</span>`;
+      el.innerHTML = `<span class="key"><b>SPACE</b> dive on the ball</span><span class="key"><b>C</b> switch defender</span><span class="key"><b>⇧</b> sprint</span>`;
     }
   }
 
@@ -368,6 +445,7 @@ export class UI {
     poss.classList.toggle('defend', !mine);
     this.el.possText.textContent = mine ? 'Your ball' : 'Defending';
     this.updateHint(match);
+    this.updateStamina(match.controlled);
     this.drawMinimap(match);
   }
 
