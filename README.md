@@ -8,16 +8,24 @@ Built with **three.js** and **Vite**. All geometry, textures, players and sound 
 
 ## Play it
 
+**Fastest path:** open **`touch-footy-3d.html`** in the repo root. It is a single self-contained file (game, styles and art all inline) — double-click it, no server and no install needed. It needs WebGL2, so use a current Chrome, Edge, Firefox or Safari.
+
+**Dev server:**
+
 ```bash
 npm install
 npm run dev      # http://localhost:5173
 ```
 
-Production build:
+Production build (also regenerates the standalone file):
 
 ```bash
 npm run build && npm run preview
 ```
+
+### If you get a blank page
+
+The root `index.html` is the Vite entry point — it loads `/src/main.js`, which a browser cannot resolve from the file system. Opening it directly gives you a "modules didn't load" screen; that is not the game. Either run `npm run dev`, or open `touch-footy-3d.html` instead. If the page loads but shows an error card, it is almost always WebGL being unavailable (hardware acceleration disabled, or a restricted iframe) — the message on screen will say so.
 
 ## Controls
 
@@ -64,11 +72,17 @@ src/
     avatar.js     low-poly players with procedural run/touch/roll animation
   ui/ui.js        broadcast HUD, minimap, menus, full-time stats
   audio.js        WebAudio synthesis (whistle, touch, pass, try, crowd)
-  main.js         renderer, chase camera, input, effects, game loop
+  app.js          chase camera, input, effects, game loop (renderer injected)
+  main.js         boots the world + app, with visible failure screens
+scripts/
+  build-standalone.mjs  bundles everything into touch-footy-3d.html
 tests/
-  sim-test.mjs    headless AI-vs-AI matches asserting the laws of the game
-  render-test.mjs jsdom smoke test: scene graph, avatars, HUD, human control
-  human-bot.mjs   balance harness for the human-controlled path
+  sim-test.mjs        headless AI-vs-AI matches asserting the laws of the game
+  render-test.mjs     jsdom smoke test: scene graph, avatars, HUD
+  app-test.mjs        boots the real app loop and plays menu -> match -> try -> pause -> full time
+  standalone-test.mjs checks the single-file build and its no-WebGL fallback
+  human-bot.mjs       balance harness for the human-controlled path
+touch-footy-3d.html   generated single-file build (npm run build:standalone)
 ```
 
 The simulation is intentionally separate from rendering: `Match` owns positions, the ball, the rules and the events, while the renderer reads it each frame. That means a full match can be played, and verified, without a browser.
@@ -86,12 +100,14 @@ All the knobs are in `src/sim/constants.js`: field size, run speeds, and per-dif
 ## Tests
 
 ```bash
-npm test            # rules invariants + DOM smoke test
+npm test              # rules invariants + DOM + app loop + standalone build
 npm run test:sim
 npm run test:render
+npm run test:app
+npm run test:standalone
 ```
 
-`test:sim` plays full AI-vs-AI matches and asserts no stuck set pieces, no out-of-bounds or NaN players, no seventh touch, and that matches produce tries. `test:render` builds the entire scene graph, animates avatars, drives the HUD and plays a scripted human match under jsdom.
+`test:sim` plays full AI-vs-AI matches and asserts no stuck set pieces, no out-of-bounds or NaN players, no seventh touch, and that matches produce tries. `test:render` builds the entire scene graph, animates avatars and drives the HUD. `test:app` boots the real app against a stub renderer, then clicks through menu → match → try → pause → full time → play again. `test:standalone` confirms the single-file build is self-contained and shows a useful message (not a blank page) when WebGL is missing.
 
 ## Browser support
 
