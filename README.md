@@ -27,6 +27,47 @@ npm run build && npm run preview
 
 The root `index.html` is the Vite entry point — it loads `/src/main.js`, which a browser cannot resolve from the file system. Opening it directly gives you a "modules didn't load" screen; that is not the game. Either run `npm run dev`, or open `touch-footy-3d.html` instead. If the page loads but shows an error card, it is almost always WebGL being unavailable (hardware acceleration disabled, or a restricted iframe) — the message on screen will say so.
 
+## Your teams and your competition
+
+The setup screen is a real match builder, not just a club picker.
+
+- **Team names** — type your own for both sides. The abbreviation is generated from the
+  name (or set it yourself, up to four characters) and drives the scorebug crest.
+- **Jersey colours** — primary and trim pickers per side. Colours flow straight through to
+  the 3D kit, socks, crest and HUD. Picking a stock club resets that side to its kit.
+- **Club logo** — upload a PNG, JPG, SVG or WebP up to 400 kB. It is drawn on the scorebug
+  crest and on the player's chest, and is stored with the rest of your setup in
+  `localStorage` (wrapped in try/catch so a sandboxed iframe cannot break the game).
+- **Format** — *Single match* for a one-off game, or *Competition* for a run of rounds.
+
+Competitions on offer (each is played with the same rules engine, and each has its own
+colour and tag):
+
+Touch World Cup · Open Trans-Tasman (OTT) Test Series · Masters Trans-Tasman Test Series ·
+Asia Pacific Opens Touch Cup · Asia Pacific Youth Touch Cup (APYTC) · Asia Pacific Seniors
+Touch Cup · NRL Touch Premiership · The Championships / National Touch League (NTL) ·
+DoorDash National Youth Championships (NYC) · National Schools Cup (NSC) · School Sport
+Australia (SSA) Touch Football National Championships · Bristol Paint Aus Open · NSW State
+Cup · NSW Junior State Cup · Vawdon Cup · NSWTF All Schools Championships · Queensland All
+Schools Touch Football · Gold Coast Titans All Schools · Regional Secondary All Schools ·
+VT League · ACT Super League · Local Affiliate / Club Leagues · Social Knockouts & Cash Comps
+
+A competition run gives you 1–5 rounds against rotating opponents, with your own name for it
+(leave the field blank to use the competition's name). The HUD shows the competition and the
+round; at full time the competition panel lists every result and hands out the title.
+
+## Warm-up before kick-off
+
+Pressing **Tap off** opens a warm-up card before the first whistle: every move with its key
+and its touch-pad button, plus the six-touch rule. Untick *Show this warm-up before each
+match* once you know them.
+
+During the match an on-screen coach shows **which key to press right now** — `Q` when a
+defender closes on the ball carrier, `E` to sell a dummy, `K` near the try line, `SPACE` for
+a pass or a quick play-the-ball, `C` to switch defenders when defending. Prompts stop after
+the first couple of minutes (or once you have used them), and can be turned off in the
+warm-up card.
+
 ## Controls
 
 | Key | Action |

@@ -56,6 +56,13 @@ const check = (label, fn) => {
 let app;
 check('app boots', () => { app = startApp(world, document.getElementById('ui'), document.getElementById('stage')); app.start(); });
 
+const clickEl = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+const click = (id) => clickEl(document.getElementById(id));
+const typeInto = (el, value) => {
+  el.value = value;
+  el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+};
+
 let t = 1000;
 function step(frames = 1) {
   for (let i = 0; i < frames; i++) {
@@ -67,14 +74,80 @@ function step(frames = 1) {
   }
 }
 
+// pressing "Tap off" opens the warm-up card; this clicks through it
+const startMatch = () => {
+  click('btnStart');
+  step(2);
+  const tut = document.getElementById('tutorial');
+  if (tut && !tut.classList.contains('hidden')) { click('btnTutGo'); step(3); }
+};
+
 check('menu demo runs (60 frames)', () => {
   step(60);
   if (!app.match) throw new Error('no match');
   if (app.mode !== 'menu') throw new Error(`mode ${app.mode}`);
 });
 
+check('warm-up card lists the moves before kick-off', () => {
+  click('btnStart');
+  step(2);
+  const tut = document.getElementById('tutorial');
+  if (!tut || tut.classList.contains('hidden')) throw new Error('warm-up card did not open');
+  const moves = tut.querySelectorAll('.move');
+  if (moves.length < 6) throw new Error(`only ${moves.length} moves listed`);
+  const keys = [...tut.querySelectorAll('.move kbd')].map((k) => k.textContent);
+  for (const k of ['SPACE', 'Q', 'E', 'J', 'K']) {
+    if (!keys.includes(k)) throw new Error(`warm-up card missing ${k}`);
+  }
+  if (!tut.querySelector('#tutCoach')) throw new Error('no prompt toggle');
+  if (app.mode !== 'menu') throw new Error('match should not start before kick off');
+  click('btnTutBack');
+  step(2);
+  if (tut.classList.contains('hidden') === false) throw new Error('warm-up card did not close');
+  if (document.getElementById('menu').classList.contains('hidden')) throw new Error('menu did not come back');
+});
+
+check('custom team name, colours and logo reach the scoreboard', () => {
+  typeInto(document.getElementById('nameHome'), 'Colombo Strikers');
+  const prim = document.getElementById('primHome');
+  prim.value = '#ff8800';
+  prim.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  const sec = document.getElementById('secHome');
+  sec.value = '#101820';
+  sec.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  app.ui.settings.teams.home.logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+  startMatch();
+  const club = app.match.teams[0].club;
+  if (club.name !== 'Colombo Strikers') throw new Error(`name is ${club.name}`);
+  if (club.primary !== 0xff8800) throw new Error(`primary is ${club.primary.toString(16)}`);
+  if (club.secondary !== 0x101820) throw new Error('secondary colour not applied');
+  if (!club.logo) throw new Error('logo not carried into the match');
+  if (!club.short) throw new Error('no abbreviation generated');
+  if (!/Strikers/.test(document.getElementById('clubHome').textContent)) {
+    throw new Error(`scorebug shows ${document.getElementById('clubHome').textContent}`);
+  }
+  if (!document.getElementById('crestHome').innerHTML.includes('<img')) throw new Error('crest logo missing');
+});
+
+check('coach tells you what to press', () => {
+  const m = app.match;
+  const p = m.teams[0].players[2];
+  m.giveBall(p, false);
+  m.state = 'live';
+  m.tryTimer = 0;
+  p.x = 0; p.z = 0; p.grace = 4; p.vx = 0; p.vz = 0;
+  m.ball.x = 0; m.ball.z = 0;
+  m.controlled = p;
+  app.coach.used.clear();
+  step(3);
+  const el = document.getElementById('coach');
+  if (el.classList.contains('hidden')) throw new Error('no prompt shown');
+  const key = document.getElementById('coachKey').textContent;
+  if (!['SPACE', 'Q', 'E', 'K'].includes(key)) throw new Error(`unexpected prompt key ${key}`);
+  if (!document.getElementById('coachText').textContent.trim()) throw new Error('prompt has no text');
+});
+
 check('start match from menu', () => {
-  document.getElementById('btnStart').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   step(5);
   if (app.mode !== 'playing') throw new Error(`mode is ${app.mode}`);
   if (!document.getElementById('menu').classList.contains('hidden')) throw new Error('menu still visible');
@@ -279,10 +352,72 @@ check('mid-match club/opponent change works', () => {
   step(5);
   if (app.mode !== 'menu') throw new Error('did not return to menu');
   const card = document.querySelectorAll('.club-card')[2];
-  card.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-  document.getElementById('btnStart').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  clickEl(card);
+  step(2);
+  startMatch();
   step(20);
   if (app.mode !== 'playing') throw new Error('did not restart from menu');
+});
+
+check('competition run: custom name, rounds, results', () => {
+  // finish the current single match and get back to the menu
+  const m = app.match;
+  for (let i = 0; i < 4000 && app.mode === 'playing'; i++) {
+    if (m.timeLeft > 0.1 && (m.state === 'live' || m.state === 'setpiece')) m.timeLeft = 0.05;
+    step(1);
+  }
+  if (app.mode !== 'over') throw new Error('did not reach full time');
+  click('btnMenu');
+  step(3);
+
+  clickEl(document.querySelector('#segMode button[data-k="comp"]'));
+  step(2);
+  const item = document.querySelector('.comp-item[data-id="vawdon"]');
+  if (!item) throw new Error('competition list missing Vawdon Cup');
+  clickEl(item);
+  step(2);
+  const comps = document.querySelectorAll('.comp-item');
+  if (comps.length < 20) throw new Error(`only ${comps.length} competitions listed`);
+
+  typeInto(document.getElementById('compName'), 'Colombo Invitational');
+  clickEl(document.querySelector('#segRounds button[data-n="1"]'));
+  step(2);
+
+  startMatch();
+  const series = app.series;
+  if (!series) throw new Error('no competition series started');
+  if (series.name !== 'Colombo Invitational') throw new Error(`series name ${series.name}`);
+  if (series.rounds !== 1) throw new Error(`rounds ${series.rounds}`);
+  if (series.opponents[0] === 0) throw new Error('competition drew your own club as the opponent');
+  const chip = document.getElementById('compChipText').textContent;
+  if (!chip.includes('Colombo Invitational')) throw new Error(`chip reads "${chip}"`);
+
+  // play it out
+  const cm = app.match;
+  for (let i = 0; i < 6000 && app.mode === 'playing'; i++) {
+    if (cm.timeLeft > 0.1 && (cm.state === 'live' || cm.state === 'setpiece')) cm.timeLeft = 0.05;
+    step(1);
+  }
+  const panel = document.getElementById('series');
+  if (panel.classList.contains('hidden')) throw new Error('competition panel did not open at full time');
+  const rows = panel.querySelectorAll('.ser-row');
+  if (rows.length !== 1) throw new Error(`expected 1 result row, got ${rows.length}`);
+  if (!series.results[0].opponent) throw new Error('result has no opponent');
+
+  click('btnSerNext');
+  step(4);
+  if (app.series !== null) throw new Error('series should finish after the last round');
+  if (app.mode !== 'menu') throw new Error(`expected menu, got ${app.mode}`);
+});
+
+check('competition mode can be switched off again', () => {
+  clickEl(document.querySelector('#segMode button[data-k="single"]'));
+  step(2);
+  const wrap = document.getElementById('compWrap');
+  if (!wrap.classList.contains('hidden')) throw new Error('competition picker still showing');
+  startMatch();
+  if (app.series !== null) throw new Error('single match created a competition');
+  if (app.mode !== 'playing') throw new Error(`expected playing, got ${app.mode}`);
 });
 
 console.log(`\nfinal mode: ${app.mode}, score ${app.match.score.join('-')}, half ${app.match.half}`);

@@ -6,6 +6,19 @@ const HAIR = [0x1b1410, 0x2a1d13, 0x3d2a1a, 0x0e0d0c, 0x5b3a1e, 0x120f0d];
 
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
+// A club can carry an uploaded logo (a data URL). Textures swap in once the
+// image has decoded; until then the plane simply draws nothing.
+function logoTexture(dataUrl) {
+  const img = document.createElement('img');
+  const tex = new THREE.Texture(img);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  img.onload = () => { tex.needsUpdate = true; };
+  img.onerror = () => { tex.image = null; };
+  img.src = dataUrl;
+  return tex;
+}
+
 function lum(hex) {
   const c = new THREE.Color(hex);
   return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -98,15 +111,27 @@ export function createAvatar(club, number, seed = 0) {
   num.rotation.y = Math.PI;
   body.add(num);
 
-  const badge = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.2, 0.062),
-    new THREE.MeshStandardMaterial({
-      map: wordDecal(club.short ?? 'TOUCH', light ? 'rgba(10,20,30,0.9)' : 'rgba(255,255,255,0.92)', 'bold 72px Arial, Helvetica, sans-serif'),
-      transparent: true, roughness: 0.8, alphaTest: 0.02,
-    }),
-  );
-  badge.position.set(0, 1.395, 0.155);
-  body.add(badge);
+  if (club.logo) {
+    const logo = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.13, 0.13),
+      new THREE.MeshStandardMaterial({
+        map: logoTexture(club.logo), transparent: true, roughness: 0.75,
+        alphaTest: 0.02, side: THREE.DoubleSide,
+      }),
+    );
+    logo.position.set(0.072, 1.38, 0.152);
+    body.add(logo);
+  } else {
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.2, 0.062),
+      new THREE.MeshStandardMaterial({
+        map: wordDecal(club.short ?? 'TOUCH', light ? 'rgba(10,20,30,0.9)' : 'rgba(255,255,255,0.92)', 'bold 72px Arial, Helvetica, sans-serif'),
+        transparent: true, roughness: 0.8, alphaTest: 0.02,
+      }),
+    );
+    badge.position.set(0, 1.395, 0.155);
+    body.add(badge);
+  }
 
   // shoulder caps
   for (const s of [-1, 1]) {

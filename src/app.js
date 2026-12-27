@@ -3,7 +3,8 @@ import { createAvatar, updateAvatar, getHandPosition } from './render/avatar.js'
 import { Match } from './sim/match.js';
 import { UI } from './ui/ui.js';
 import { SFX } from './audio.js';
-import { CLUBS, MATCH_LENGTHS, clamp, teamDir } from './sim/constants.js';
+import { CLUBS, MATCH_LENGTHS, clamp, teamDir, findCompetition } from './sim/constants.js';
+import { customClub, clubParts } from './sim/teams.js';
 import { ballTexture } from './render/textures.js';
 
 // Starts the game against a world built by createWorld() (see render/world.js).
@@ -22,7 +23,13 @@ let clockTime = 0;
 let shake = 0;
 let lastMessage = '';
 let lastSeq = 0;
-let settings = { club: 0, opponent: 1, difficulty: 'normal', length: 'quick' };
+let settings = {
+  club: 0, opponent: 1, difficulty: 'normal', length: 'quick',
+  mode: 'single', competition: 'twc', compName: '', rounds: 0,
+  tutorial: true, coach: true, teams: { home: {}, away: {} },
+};
+// a competition run: { comp, name, rounds, index, opponents, results }
+let series = null;
 
 const isTouch = matchMedia('(hover: none)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
@@ -105,10 +112,19 @@ function spawnMarker(x, z, color = 0xffffff) {
 
 // ------------------------------------------------------------------ match
 
+function resolveClubs(opts) {
+  const teams = opts.teams || {};
+  return [
+    customClub(CLUBS[clamp(opts.club | 0, 0, CLUBS.length - 1)] || CLUBS[0], teams.home),
+    customClub(CLUBS[clamp(opts.opponent | 0, 0, CLUBS.length - 1)] || CLUBS[1], teams.away),
+  ];
+}
+
 function buildMatch(opts, isDemo = false) {
   const length = MATCH_LENGTHS.find((l) => l.id === opts.length) ?? MATCH_LENGTHS[0];
+  const [homeClub, awayClub] = resolveClubs(opts);
   match = new Match({
-    clubs: [CLUBS[opts.club], CLUBS[opts.opponent]],
+    clubs: [homeClub, awayClub],
     difficulty: opts.difficulty,
     halfSeconds: length.seconds,
     humanControl: !isDemo,
@@ -134,26 +150,182 @@ function buildMatch(opts, isDemo = false) {
   ui.setClubs(match.teams[0].club, match.teams[1].club);
   camPos.set(0, 17, 40);
   camLook.set(0, 1.2, 0);
+  ui.setCompetition(
+    series && !isDemo ? series.name : null,
+    series ? series.index + 1 : 1,
+    series ? series.rounds : 1,
+  );
   if (!isDemo) {
     ui.hideMenu();
     ui.hideFullTime();
+    ui.hideSeries();
+    ui.hideTutorial();
     mode = 'playing';
-    ui.flash('TAP OFF', 'Six touches · play the ball', '');
+    coachReset();
+    const place = series ? `${series.name} · round ${series.index + 1}` : 'Six touches · play the ball';
+    ui.flash('TAP OFF', place, '');
     sfx.ensure();
   }
+}
+
+// ------------------------------------------------------------------ competition
+
+function makeSeries(opts) {
+  const comp = findCompetition(opts.competition);
+  const rounds = clamp(Number(opts.rounds) || comp.rounds, 1, 5);
+  const opponents = [];
+  for (let i = 0; i < rounds; i++) {
+    let idx = (Number(opts.opponent) + 1 + i) % CLUBS.length;
+    if (idx === Number(opts.club)) idx = (idx + 1) % CLUBS.length;
+    opponents.push(idx);
+  }
+  return {
+    comp,
+    name: (opts.compName || '').trim() || comp.name,
+    rounds,
+    index: 0,
+    opponents,
+    results: [],
+  };
+}
+
+function seriesOpts() {
+  return { ...settings, opponent: series.opponents[series.index] };
+}
+
+function recordSeriesResult() {
+  const [a, b] = match.score;
+  series.results.push({
+    opponent: match.teams[1].club.name,
+    score: a,
+    oppScore: b,
+    result: a > b ? 'W' : a === b ? 'D' : 'L',
+  });
+}
+
+function showSeriesPanel() {
+  const done = series.index + 1 >= series.rounds;
+  const wins = series.results.filter((r) => r.result === 'W').length;
+  const losses = series.results.filter((r) => r.result === 'L').length;
+  mode = 'over';
+  ui.showSeries({
+    title: series.name,
+    round: series.index + 1,
+    rounds: series.rounds,
+    results: series.results,
+    done,
+    champion: done && wins > losses,
+    yourName: match.teams[0].club.name,
+  }, {
+    next: () => {
+      sfx.ui();
+      if (done) {
+        series = null;
+        mode = 'menu';
+        ui.showMenu();
+        buildMatch(settings, true);
+        return;
+      }
+      series.index += 1;
+      buildMatch(seriesOpts(), false);
+    },
+    menu: () => {
+      sfx.ui();
+      series = null;
+      mode = 'menu';
+      ui.showMenu();
+      buildMatch(settings, true);
+    },
+  });
+}
+
+// ------------------------------------------------------------------ coach tips
+
+const coach = { used: new Set(), time: 0 };
+
+function coachReset() {
+  coach.used.clear();
+  coach.time = 0;
+  ui.hideCoach();
+}
+
+function coachMark(what) {
+  if (what) coach.used.add(what);
+}
+
+function nearestDefender(p) {
+  let best = 99;
+  for (const d of match.teams[1 - match.humanTeam].players) {
+    const dd = Math.hypot(d.x - p.x, d.z - p.z);
+    if (dd < best) best = dd;
+  }
+  return best;
+}
+
+function updateCoach(dt) {
+  if (!match || !settings.coach || mode !== 'playing' || demo) { ui.hideCoach(); return; }
+  coach.time += dt;
+  if (coach.time > 150 || coach.used.size >= 5) { ui.hideCoach(); return; }
+  const m = match;
+  if (m.state !== 'live' && m.state !== 'setpiece') { ui.hideCoach(); return; }
+  const c = m.controlled;
+  if (!c) { ui.hideCoach(); return; }
+  const b = m.ball;
+  const mine = m.possession === m.humanTeam;
+
+  if (m.state === 'setpiece' && m.setpiece && m.setpiece.team === m.humanTeam && !coach.used.has('quick')) {
+    ui.coach('SPACE', 'Quick play-the-ball — catch them walking back');
+    return;
+  }
+  if (mine && b.mode === 'held' && b.carrier === c) {
+    const nd = nearestDefender(c);
+    if (nd < 4.2 && !coach.used.has('step')) { ui.coach('Q', 'Sidestep — beat this defender'); return; }
+    if (nd < 6.5 && !coach.used.has('dummy')) { ui.coach('E', 'Dummy — sell the pass'); return; }
+    if (Math.abs(b.z) > 27 && !coach.used.has('dive')) { ui.coach('K', 'Dive — ground it on the line'); return; }
+    if (!coach.used.has('pass')) { ui.coach('SPACE', 'Pass backwards to a support runner'); return; }
+  } else if (!mine) {
+    if (b.mode === 'loose' && Math.hypot(b.x - c.x, b.z - c.z) < 9 && !coach.used.has('dive')) {
+      ui.coach('SPACE', 'Dive on the loose ball');
+      return;
+    }
+    if (!coach.used.has('switch')) { ui.coach('C', 'Switch to the nearest defender'); return; }
+  }
+  ui.hideCoach();
+}
+
+function kickOff() {
+  series = settings.mode === 'comp' ? makeSeries(settings) : null;
+  buildMatch(series ? seriesOpts() : settings, false);
 }
 
 ui.onStart = (s) => {
   settings = s;
   sfx.ensure();
   sfx.ui();
-  buildMatch(settings, false);
+  if (settings.tutorial !== false) {
+    const comp = settings.mode === 'comp' ? findCompetition(settings.competition) : null;
+    const customName = (settings.compName || '').trim();
+    ui.showTutorial({
+      coach: settings.coach,
+      competition: comp
+        ? { name: customName || comp.name, label: customName ? 'Warm-up' : comp.short, round: 'Round 1' }
+        : null,
+    }, {
+      play: () => { sfx.ui(); kickOff(); },
+      back: () => { sfx.ui(); },
+    });
+    return;
+  }
+  kickOff();
 };
 ui.onResume = () => { mode = 'playing'; ui.showPause(false); };
 ui.onQuit = () => {
   mode = 'menu';
+  series = null;
   ui.showPause(false);
   ui.showMenu();
+  ui.hideSeries();
+  ui.setCompetition(null);
   buildMatch(settings, true);
 };
 
@@ -407,11 +579,11 @@ function primaryAction() {
   if (!match) return;
   if (match.state === 'setpiece') {
     // only your own play-the-ball can be rushed
-    if (match.setpiece && match.setpiece.team === match.humanTeam) match.rushSetPiece();
+    if (match.setpiece && match.setpiece.team === match.humanTeam && match.rushSetPiece()) coachMark('quick');
     return;
   }
-  if (match.possession === match.humanTeam) match.humanPass(false);
-  else match.humanDive();
+  if (match.possession === match.humanTeam) { coachMark('pass'); match.humanPass(false); }
+  else { coachMark('dive'); match.humanDive(); }
 }
 
 window.addEventListener('keydown', (e) => {
@@ -433,11 +605,11 @@ window.addEventListener('keydown', (e) => {
   if (mode === 'playing' && match) {
     switch (e.code) {
       case 'Space': ensureAudio(); primaryAction(); break;
-      case 'KeyK': ensureAudio(); match.humanDive(); break;
-      case 'KeyJ': ensureAudio(); match.humanPass(true); break;
-      case 'KeyQ': ensureAudio(); match.humanStep(); break;
-      case 'KeyE': ensureAudio(); match.humanDummy(); break;
-      case 'KeyC': match.switchDefender(); break;
+      case 'KeyK': ensureAudio(); coachMark('dive'); match.humanDive(); break;
+      case 'KeyJ': ensureAudio(); coachMark('pass'); match.humanPass(true); break;
+      case 'KeyQ': ensureAudio(); coachMark('step'); match.humanStep(); break;
+      case 'KeyE': ensureAudio(); coachMark('dummy'); match.humanDummy(); break;
+      case 'KeyC': coachMark('switch'); match.switchDefender(); break;
       case 'KeyV': cycleCamera(1); break;
       default: break;
     }
@@ -607,6 +779,11 @@ function handleEvents() {
 }
 
 function onFullTime() {
+  if (series) {
+    recordSeriesResult();
+    showSeriesPanel();
+    return;
+  }
   mode = 'over';
   ui.showFullTime(match, {
     again: () => { sfx.ui(); buildMatch(settings, false); },
@@ -634,6 +811,7 @@ function frame(now) {
     match.update(dt);
     handleEvents();
     if (mode === 'playing') ui.update(match, dt);
+    if (mode === 'playing') updateCoach(dt);
     updateVisuals(dt);
     updateCamera(dt);
   } else if (mode === 'paused') {
@@ -674,6 +852,8 @@ function frame(now) {
     stop() { running = false; },
     frame, ui, sfx, camera, renderer, scene,
     cameras: CAMERAS.map((c) => c.id),
+    get series() { return series; },
+    coach, kickOff,
     cameraName,
     setCamera,
     cycleCamera,

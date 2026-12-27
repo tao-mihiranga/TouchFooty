@@ -1,12 +1,22 @@
-import { CLUBS, MATCH_LENGTHS, DIFFICULTY, formatClock, HALF_W, TRY_END, MAX_TOUCHES } from '../sim/constants.js';
+import {
+  CLUBS, MATCH_LENGTHS, DIFFICULTY, COMPETITIONS, findCompetition,
+  formatClock, HALF_W, TRY_END, MAX_TOUCHES,
+} from '../sim/constants.js';
+import { clubParts, initials, hexToInt, intToHex } from '../sim/teams.js';
 
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 
 export class UI {
   constructor(root) {
     this.root = root;
-    this.settings = { club: 0, opponent: 1, difficulty: 'normal', length: 'quick' };
+    this.settings = {
+      club: 0, opponent: 1, difficulty: 'normal', length: 'quick',
+      mode: 'single', competition: 'twc', compName: '', rounds: 0,
+      tutorial: true, coach: true,
+      teams: { home: {}, away: {} },
+    };
     this.cameras = ['Broadcast', 'Behind ball', 'Chase cam', 'High wide', 'Sideline', 'Orbit'];
+    this.restorePrefs();
     this.camIndex = 0;
     this.flashEl = null;
     this.tickerEl = null;
@@ -16,6 +26,7 @@ export class UI {
   build() {
     this.root.innerHTML = `
       <div class="hud" id="hud">
+        <div class="comp-chip hidden" id="compChip"><span id="compChipText"></span></div>
         <div class="scorebug" id="scorebug">
           <div class="team home">
             <div class="crest" id="crestHome">SYD</div>
@@ -50,6 +61,8 @@ export class UI {
 
         <div class="hint" id="hint"></div>
 
+        <div class="coach hidden" id="coach"><kbd id="coachKey">Q</kbd><span id="coachText"></span></div>
+
         <div class="minimap">
           <div class="mm-head"><span class="mm-label">Field</span><span class="cam-chip" id="camLabel">Broadcast</span></div>
           <canvas id="minimap" width="236" height="150"></canvas>
@@ -77,12 +90,21 @@ export class UI {
 
       <div class="overlay" id="menu"></div>
       <div class="overlay hidden" id="pause"></div>
+      <div class="overlay hidden" id="tutorial"></div>
+      <div class="overlay hidden" id="series"></div>
       <div class="overlay hidden" id="fulltime"></div>
     `;
 
     this.hud = this.root.querySelector('#hud');
     this.menu = this.root.querySelector('#menu');
     this.pauseEl = this.root.querySelector('#pause');
+    this.tutorialEl = this.root.querySelector('#tutorial');
+    this.seriesEl = this.root.querySelector('#series');
+    this.compChip = this.root.querySelector('#compChip');
+    this.compChipText = this.root.querySelector('#compChipText');
+    this.coachEl = this.root.querySelector('#coach');
+    this.coachKey = this.root.querySelector('#coachKey');
+    this.coachText = this.root.querySelector('#coachText');
     this.fullEl = this.root.querySelector('#fulltime');
     this.flashEl = this.root.querySelector('#flash');
     this.tickerEl = this.root.querySelector('#ticker');
@@ -113,18 +135,90 @@ export class UI {
     this.renderPause();
   }
 
+  // ---------------------------------------------------------------- prefs
+
+  // Team identity and competition choice survive a reload. Wrapped because
+  // storage throws in sandboxed iframes.
+  restorePrefs() {
+    try {
+      const raw = typeof localStorage !== 'undefined' && localStorage.getItem('tf3d.prefs');
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p && p.teams) this.settings.teams = { home: p.teams.home || {}, away: p.teams.away || {} };
+      if (p && typeof p.compName === 'string') this.settings.compName = p.compName;
+      if (p && typeof p.competition === 'string') this.settings.competition = p.competition;
+      if (p && (p.mode === 'single' || p.mode === 'comp')) this.settings.mode = p.mode;
+      if (p && typeof p.coach === 'boolean') this.settings.coach = p.coach;
+      if (p && typeof p.tutorial === 'boolean') this.settings.tutorial = p.tutorial;
+      if (p && Number.isFinite(p.club)) this.settings.club = p.club;
+      if (p && Number.isFinite(p.opponent)) this.settings.opponent = p.opponent;
+    } catch (e) { /* ignore */ }
+  }
+
+  savePrefs() {
+    try {
+      const s = this.settings;
+      localStorage.setItem('tf3d.prefs', JSON.stringify({
+        teams: s.teams, compName: s.compName, competition: s.competition,
+        mode: s.mode, coach: s.coach, tutorial: s.tutorial,
+        club: s.club, opponent: s.opponent,
+      }));
+    } catch (e) { /* ignore */ }
+  }
+
   // ---------------------------------------------------------------- menu
 
   clubCard(c, i, group) {
     const sel = this.settings[group] === i ? ' sel' : '';
+    const parts = clubParts(c);
     return `<button class="club-card${sel}" data-group="${group}" data-i="${i}">
       <span class="club-swatch" style="background:linear-gradient(135deg, ${hex(c.primary)} 55%, ${hex(c.secondary)} 55%)"></span>
-      <span class="cn">${c.city}<br>${c.name.split(' ').slice(1).join(' ')}</span>
+      <span class="cn">${parts.city}<br>${parts.club}</span>
     </button>`;
+  }
+
+  kitEditor(side, club) {
+    const custom = this.settings.teams[side] || {};
+    const primary = intToHex(Number.isFinite(custom.primary) ? custom.primary : club.primary);
+    const secondary = intToHex(Number.isFinite(custom.secondary) ? custom.secondary : club.secondary);
+    const name = custom.name || '';
+    const short = custom.short || '';
+    const logo = custom.logo || '';
+    const id = (k) => k + (side === 'home' ? 'Home' : 'Away');
+    return `<div class="kit" data-side="${side}">
+      <div class="kit-head">
+        <span class="kit-crest" id="${id('crest')}" style="background:${hex(club.primary)};color:${hex(club.secondary)}">
+          ${logo ? `<img src="${logo}" alt="">` : (custom.short || club.short)}
+        </span>
+        <input class="text-input" id="${id('name')}" maxlength="26" placeholder="${club.name}"
+          value="${name.replace(/"/g, '&quot;')}" data-side="${side}" data-field="name">
+        <input class="text-input abbr" id="${id('short')}" maxlength="4" placeholder="${initials(name || club.name)}"
+          value="${short}" data-side="${side}" data-field="short">
+      </div>
+      <div class="kit-row">
+        <label class="color-pick" title="Jersey colour">
+          <input type="color" id="${id('prim')}" value="${primary}" data-side="${side}" data-field="primary">
+          <span>Jersey</span>
+        </label>
+        <label class="color-pick" title="Trim, collar and socks">
+          <input type="color" id="${id('sec')}" value="${secondary}" data-side="${side}" data-field="secondary">
+          <span>Trim</span>
+        </label>
+        <label class="logo-btn">
+          ${logo ? 'Change logo' : 'Add logo'}
+          <input type="file" id="${id('logo')}" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden data-side="${side}">
+        </label>
+        <button class="mini-btn" data-reset="${side}">Reset kit</button>
+      </div>
+    </div>`;
   }
 
   renderMenu() {
     const s = this.settings;
+    const homeClub = CLUBS[s.club];
+    const awayClub = CLUBS[s.opponent];
+    const comp = findCompetition(s.competition);
+    const rounds = s.rounds || comp.rounds;
     this.menu.innerHTML = `
       <div class="menu-inner">
         <div class="hero">
@@ -141,13 +235,43 @@ export class UI {
 
           <div class="setup">
             <div>
+              <div class="field-label">Format</div>
+              <div class="seg" id="segMode">
+                <button data-k="single" class="${s.mode === 'single' ? 'sel' : ''}">Single match</button>
+                <button data-k="comp" class="${s.mode === 'comp' ? 'sel' : ''}">Competition</button>
+              </div>
+            </div>
+
+            <div class="comp-wrap${s.mode === 'comp' ? '' : ' hidden'}" id="compWrap">
+              <div class="field-label">Competition</div>
+              <div class="comp-list" id="compList">
+                ${COMPETITIONS.map((c) => `<button class="comp-item${c.id === comp.id ? ' sel' : ''}" data-id="${c.id}">
+                  <span class="comp-dot" style="background:${c.tone}"></span>
+                  <span class="comp-name">${c.name}</span>
+                  <span class="comp-tag">${c.tag}</span>
+                </button>`).join('')}
+              </div>
+              <div class="field-label" style="margin-top:12px">Name it yourself (optional)</div>
+              <input class="text-input wide" id="compName" maxlength="40"
+                placeholder="${comp.name}" value="${(s.compName || '').replace(/"/g, '&quot;')}">
+              <div class="field-label" style="margin-top:12px">Rounds you play</div>
+              <div class="seg" id="segRounds">
+                ${[1, 2, 3, 4, 5].map((n) => `<button data-n="${n}" class="${rounds === n ? 'sel' : ''}">${n}</button>`).join('')}
+              </div>
+            </div>
+
+            <div>
               <div class="field-label">Your club</div>
               <div class="clubs" id="clubsHome">${CLUBS.map((c, i) => this.clubCard(c, i, 'club')).join('')}</div>
+              ${this.kitEditor('home', homeClub)}
             </div>
+
             <div>
               <div class="field-label">Opposition</div>
               <div class="clubs" id="clubsAway">${CLUBS.map((c, i) => this.clubCard(c, i, 'opponent')).join('')}</div>
+              ${this.kitEditor('away', awayClub)}
             </div>
+
             <div>
               <div class="field-label">Difficulty</div>
               <div class="seg" id="segDiff">
@@ -160,7 +284,8 @@ export class UI {
                 ${MATCH_LENGTHS.map((l) => `<button data-k="${l.id}" class="${s.length === l.id ? 'sel' : ''}">${l.label} · ${formatClock(l.seconds)}</button>`).join('')}
               </div>
             </div>
-            <button class="btn-primary" id="btnStart">Tap off →</button>
+
+            <button class="btn-primary" id="btnStart">${s.mode === 'comp' ? 'Warm up →' : 'Tap off →'}</button>
           </div>
         </div>
 
@@ -212,9 +337,76 @@ export class UI {
         if (g === 'club' && i === this.settings.opponent) this.settings.opponent = this.settings.club;
         if (g === 'opponent' && i === this.settings.club) this.settings.club = this.settings.opponent;
         this.settings[g] = i;
+        // picking a stock club resets that side's custom kit
+        this.settings.teams[g === 'club' ? 'home' : 'away'] = {};
+        this.renderMenu();
+      });
+    });
+
+    this.menu.querySelectorAll('#segMode button').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.settings.mode = b.dataset.k;
+        this.renderMenu();
+      });
+    });
+    this.menu.querySelectorAll('#segRounds button').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.settings.rounds = Number(b.dataset.n);
         this.refreshMenuSelection();
       });
     });
+    const compList = this.menu.querySelector('#compList');
+    if (compList) {
+      compList.querySelectorAll('.comp-item').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.settings.competition = b.dataset.id;
+          this.settings.rounds = findCompetition(b.dataset.id).rounds;
+          this.renderMenu();
+        });
+      });
+    }
+    const compName = this.menu.querySelector('#compName');
+    if (compName) {
+      compName.addEventListener('input', () => { this.settings.compName = compName.value; });
+    }
+
+    this.menu.querySelectorAll('.kit input, .kit button[data-reset]').forEach((el) => {
+      if (el.tagName === 'BUTTON') {
+        el.addEventListener('click', () => {
+          this.settings.teams[el.dataset.reset] = {};
+          this.renderMenu();
+        });
+        return;
+      }
+      const side = el.dataset.side;
+      if (el.type === 'color') {
+        el.addEventListener('input', () => {
+          const int = hexToInt(el.value);
+          this.settings.teams[side] = { ...this.settings.teams[side], [el.dataset.field]: int };
+          this.refreshKitPreview(side);
+        });
+      } else if (el.type === 'file') {
+        el.addEventListener('change', () => {
+          const file = el.files && el.files[0];
+          if (!file) return;
+          if (file.size > 400 * 1024) { this.tick('Logo must be under 400 kB'); return; }
+          const reader = new FileReader();
+          reader.onload = () => {
+            this.settings.teams[side] = { ...this.settings.teams[side], logo: String(reader.result) };
+            this.refreshKitPreview(side);
+          };
+          reader.readAsDataURL(file);
+        });
+      } else {
+        el.addEventListener('input', () => {
+          const v = el.dataset.field === 'short' ? el.value.toUpperCase().replace(/[^A-Z0-9]/g, '') : el.value;
+          el.value = v;
+          this.settings.teams[side] = { ...this.settings.teams[side], [el.dataset.field]: v };
+          this.refreshKitPreview(side);
+        });
+      }
+    });
+
     this.menu.querySelectorAll('#segDiff button').forEach((b) => {
       b.addEventListener('click', () => { this.settings.difficulty = b.dataset.k; this.refreshMenuSelection(); });
     });
@@ -222,8 +414,28 @@ export class UI {
       b.addEventListener('click', () => { this.settings.length = b.dataset.k; this.refreshMenuSelection(); });
     });
     this.menu.querySelector('#btnStart').addEventListener('click', () => {
-      this.onStart && this.onStart({ ...this.settings });
+      this.savePrefs();
+      const snap = {
+        ...this.settings,
+        teams: {
+          home: { ...this.settings.teams.home },
+          away: { ...this.settings.teams.away },
+        },
+      };
+      this.onStart && this.onStart(snap);
     });
+  }
+
+  // repaint one kit row without rebuilding the whole menu (keeps focus)
+  refreshKitPreview(side) {
+    const club = CLUBS[side === 'home' ? this.settings.club : this.settings.opponent];
+    const custom = this.settings.teams[side] || {};
+    const crest = this.menu.querySelector('#' + (side === 'home' ? 'crestHome' : 'crestAway'));
+    if (crest) {
+      crest.style.background = hex(Number.isFinite(custom.primary) ? custom.primary : club.primary);
+      crest.style.color = hex(Number.isFinite(custom.secondary) ? custom.secondary : club.secondary);
+      crest.innerHTML = custom.logo ? `<img src="${custom.logo}" alt="">` : (custom.short || club.short);
+    }
   }
 
   refreshMenuSelection() {
@@ -234,6 +446,8 @@ export class UI {
     });
     this.menu.querySelectorAll('#segDiff button').forEach((b) => b.classList.toggle('sel', b.dataset.k === s.difficulty));
     this.menu.querySelectorAll('#segLen button').forEach((b) => b.classList.toggle('sel', b.dataset.k === s.length));
+    const rounds = s.rounds || findCompetition(s.competition).rounds;
+    this.menu.querySelectorAll('#segRounds button').forEach((b) => b.classList.toggle('sel', Number(b.dataset.n) === rounds));
   }
 
   showMenu() {
@@ -353,18 +567,23 @@ export class UI {
   hideFullTime() { this.fullEl.classList.add('hidden'); }
 
   setClubs(home, away) {
+    const parts = { Home: clubParts(home), Away: clubParts(away) };
     const set = (id, c) => {
       const el = this.root.querySelector('#' + id);
       if (el) el.textContent = c;
     };
-    set('crestHome', home.short); set('crestAway', away.short);
-    set('cityHome', home.city); set('cityAway', away.city);
-    set('clubHome', home.name.split(' ').slice(1).join(' '));
-    set('clubAway', away.name.split(' ').slice(1).join(' '));
-    this.root.querySelector('#crestHome').style.background = hex(home.primary);
-    this.root.querySelector('#crestHome').style.color = hex(home.secondary);
-    this.root.querySelector('#crestAway').style.background = hex(away.primary);
-    this.root.querySelector('#crestAway').style.color = hex(away.secondary);
+    for (const [side, club] of [['Home', home], ['Away', away]]) {
+      const crest = this.root.querySelector('#crest' + side);
+      if (crest) {
+        crest.style.background = hex(club.primary);
+        crest.style.color = hex(club.secondary);
+        crest.innerHTML = club.logo
+          ? `<img src="${club.logo}" alt="${club.short}">`
+          : club.short;
+      }
+      set('city' + side, parts[side].city);
+      set('club' + side, parts[side].club);
+    }
   }
 
   flash(big, sub = '', kind = '') {
@@ -519,4 +738,128 @@ export class UI {
     g.fill();
     g.shadowBlur = 0;
   }
+
+  // ---------------------------------------------------------------- tutorial
+
+  tutorialMoves() {
+    return [
+      { key: 'SPACE', touch: 'GO', name: 'Pass · play the ball', desc: 'Pass backwards when you have it. At your own restart it plays the ball quickly.' },
+      { key: 'Q', touch: 'STEP', name: 'Sidestep', desc: 'Sharp cut that wrong-foots the nearest defender. Costs a little stamina.' },
+      { key: 'E', touch: 'DUMMY', name: 'Dummy', desc: 'Sell the pass — defenders in front of you freeze for a beat.' },
+      { key: 'J', touch: 'LONG', name: 'Long pass', desc: 'Flat, wide pass to beat a compressed defensive line.' },
+      { key: 'K', touch: 'DIVE', name: 'Dive', desc: 'Ground the ball on the try line, or dive on a loose ball in defence.' },
+      { key: '⇧', touch: '—', name: 'Sprint', desc: 'Hold to sprint. The stamina bar goes red and cuts you off when empty.' },
+      { key: 'C', touch: 'SWCH', name: 'Switch defender', desc: 'Take the next defender when you are defending.' },
+      { key: 'V', touch: 'CAM', name: 'Camera', desc: 'Cycle the six cameras, or press 1–6 to pick one.' },
+    ];
+  }
+
+  showTutorial(opts, handlers) {
+    const comp = opts && opts.competition;
+    const moves = this.tutorialMoves();
+    this.tutorialEl.innerHTML = `
+      <div class="panel tutorial-panel">
+        <span class="eyebrow">● Warm-up</span>
+        <h2>${comp ? comp.label : 'Before you tap off'}</h2>
+        <p>${comp
+          ? `${comp.name} — ${comp.round}. Here are the moves before your first set.`
+          : 'Two minutes of touch football. These are the moves — here is what to press.'}</p>
+        <div class="move-grid">
+          ${moves.map((m) => `<div class="move">
+            <div class="move-keys"><kbd>${m.key}</kbd><span class="touch-only">${m.touch}</span></div>
+            <div class="move-text"><b>${m.name}</b><span>${m.desc}</span></div>
+          </div>`).join('')}
+        </div>
+        <div class="rule"><span class="n">6</span><div><b>Six touches, then it's theirs.</b> Roll the ball backwards on the mark and the defence must retire five metres.</div></div>
+        <label class="check"><input type="checkbox" id="tutCoach" ${this.settings.coach ? 'checked' : ''}> Show these key prompts during the match</label>
+        <label class="check"><input type="checkbox" id="tutAlways" checked> Show this warm-up before each match</label>
+        <div class="buttons">
+          <button class="btn-primary" id="btnTutGo">Kick off →</button>
+          <button class="btn-ghost" id="btnTutBack">Back to setup</button>
+        </div>
+      </div>
+    `;
+    this.tutorialEl.classList.remove('hidden');
+    this.hud.classList.add('hidden');
+    this.menu.classList.add('hidden');
+    const chk = this.tutorialEl.querySelector('#tutCoach');
+    const always = this.tutorialEl.querySelector('#tutAlways');
+    chk.addEventListener('change', () => { this.settings.coach = chk.checked; });
+    always.addEventListener('change', () => { this.settings.tutorial = always.checked; });
+    this.tutorialEl.querySelector('#btnTutGo').addEventListener('click', () => {
+      this.settings.coach = chk.checked;
+      this.settings.tutorial = always.checked;
+      this.savePrefs();
+      this.hideTutorial();
+      handlers && handlers.play && handlers.play({ coach: chk.checked });
+    });
+    this.tutorialEl.querySelector('#btnTutBack').addEventListener('click', () => {
+      this.hideTutorial();
+      this.showMenu();
+      handlers && handlers.back && handlers.back();
+    });
+  }
+
+  hideTutorial() { this.tutorialEl.classList.add('hidden'); }
+
+  // ---------------------------------------------------------------- coach
+
+  coach(key, text) {
+    if (!this.coachEl || !this.coachKey) return;
+    if (this.coachKey.textContent !== key) this.coachKey.textContent = key;
+    if (this.coachText.textContent !== text) this.coachText.textContent = text;
+    this.coachEl.classList.remove('hidden');
+  }
+
+  hideCoach() {
+    if (this.coachEl) this.coachEl.classList.add('hidden');
+  }
+
+  // ---------------------------------------------------------------- competition
+
+  setCompetition(label, round, rounds) {
+    if (!this.compChip) return;
+    if (!label) {
+      this.compChip.classList.add('hidden');
+      return;
+    }
+    this.compChip.classList.remove('hidden');
+    this.compChipText.textContent = rounds > 1 ? `${label} · Round ${round} of ${rounds}` : label;
+  }
+
+  showSeries(data, handlers) {
+    const { title, round, rounds, results, done, champion, yourName } = data;
+    const rows = results.map((r, i) => `<div class="ser-row ${r.result.toLowerCase()}">
+      <span class="ser-round">R${i + 1}</span>
+      <span class="ser-opp">${r.opponent}</span>
+      <span class="ser-score">${r.score}–${r.oppScore}</span>
+      <span class="ser-res">${r.result}</span>
+    </div>`).join('');
+    const wins = results.filter((r) => r.result === 'W').length;
+    this.seriesEl.innerHTML = `
+      <div class="panel series-panel">
+        <span class="eyebrow">● ${title}</span>
+        <h2>${done ? (champion ? 'Champions' : 'Run over') : `Round ${round} of ${rounds}`}</h2>
+        <p>${done
+          ? (champion ? `${yourName} take it out. ${wins} win${wins === 1 ? '' : 's'} from ${results.length}.` : `${yourName} finish with ${wins} win${wins === 1 ? '' : 's'} from ${results.length}.`)
+          : `${yourName} are ${wins} from ${results.length} so far.`}</p>
+        <div class="ser-rows">${rows || '<div class="ser-empty">No matches played yet.</div>'}</div>
+        <div class="buttons">
+          <button class="btn-primary" id="btnSerNext">${done ? 'Back to setup' : 'Next match →'}</button>
+          ${done ? '' : '<button class="btn-ghost" id="btnSerQuit">Change setup</button>'}
+        </div>
+      </div>
+    `;
+    this.seriesEl.classList.remove('hidden');
+    this.hud.classList.add('hidden');
+    this.seriesEl.querySelector('#btnSerNext').addEventListener('click', () => {
+      this.hideSeries();
+      handlers && handlers.next && handlers.next();
+    });
+    const quit = this.seriesEl.querySelector('#btnSerQuit');
+    if (quit) quit.addEventListener('click', () => { this.hideSeries(); handlers && handlers.menu && handlers.menu(); });
+  }
+
+  hideSeries() { this.seriesEl.classList.add('hidden'); }
+
 }
