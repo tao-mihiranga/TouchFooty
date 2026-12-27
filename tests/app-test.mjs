@@ -11,7 +11,11 @@ global.document = dom.window.document;
 Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
 global.HTMLElement = dom.window.HTMLElement;
 global.HTMLCanvasElement = dom.window.HTMLCanvasElement;
-global.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} });
+// a desktop: mouse, keyboard, wide screen
+const desktopMedia = (q) => ({ matches: false, media: q, addListener() {}, removeListener() {} });
+global.matchMedia = desktopMedia;
+dom.window.matchMedia = desktopMedia;
+delete dom.window.ontouchstart; // jsdom fakes touch support; this suite is the keyboard path
 
 function makeCtx() {
   const grad = { addColorStop() {} };

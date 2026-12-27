@@ -8,11 +8,12 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node scripts/build-standalone.mjs",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/sim-test.mjs --n=6 && node tests/render-test.mjs && node tests/app-test.mjs && node tests/standalone-test.mjs",
+    "test": "node tests/sim-test.mjs --n=6 && node tests/render-test.mjs && node tests/app-test.mjs && node tests/mobile-test.mjs && node tests/standalone-test.mjs",
     "test:sim": "node tests/sim-test.mjs --n=6",
     "test:render": "node tests/render-test.mjs",
     "build:standalone": "node scripts/build-standalone.mjs",
     "test:app": "node tests/app-test.mjs",
+    "test:mobile": "node tests/mobile-test.mjs",
     "test:standalone": "node tests/standalone-test.mjs"
   },
   "dependencies": {
