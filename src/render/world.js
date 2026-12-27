@@ -64,7 +64,7 @@ function skyDome() {
       top: { value: new THREE.Color(0x2f7fc8) },
       mid: { value: new THREE.Color(0x9fd2ee) },
       bottom: { value: new THREE.Color(0xeaf6ff) },
-      sunDir: { value: new THREE.Vector3(0.55, 0.42, 0.72).normalize() },
+      sunDir: { value: new THREE.Vector3(46, 58, 26).normalize() },
       sunCol: { value: new THREE.Color(0xfff3d0) },
     },
     vertexShader: `
