@@ -31,6 +31,7 @@ html, body {
 #stage canvas {
   display: block; width: 100%; height: 100%;
   filter: saturate(1.06) contrast(1.03);
+  touch-action: none;            /* drag to look around, never scroll the page */
 }
 /* cheap grade: warm lift at the top, vignette at the corners, faint grain */
 #stage::after {
@@ -890,4 +891,77 @@ body.touch .hint { display: none; }
   .comp-chip:not(.hidden) + .scorebug { top: 36px; }
   .freeze-card { padding: 14px 16px; }
   .freeze-actions .btn-primary.slim, .freeze-actions .btn-ghost.slim { padding: 9px 12px; font-size: 10px; }
+}
+
+/* ---------------------------------------------------------------- mobile UX */
+
+/* recentre pill for the free-look camera */
+.recentre {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: 132px;
+  font-family: inherit; font-size: 10px; font-weight: 800; letter-spacing: 0.1em;
+  text-transform: uppercase; color: #06210f; background: var(--accent);
+  border: none; border-radius: 20px; padding: 8px 14px;
+  box-shadow: 0 8px 22px rgba(0,0,0,0.4);
+  pointer-events: auto; cursor: pointer; z-index: 6;
+}
+.recentre:active { transform: translateX(-50%) scale(0.96); }
+
+@media (max-width: 900px) {
+  /* phones: the touch/stamina panel and the camera chip go away */
+  .touchbar { display: none !important; }
+  .cam-chip { display: none !important; }
+  .minimap .mm-head { display: none; }
+  body.touch .minimap { bottom: 118px; right: 10px; transform: scale(0.7); }
+}
+
+@media (max-width: 640px) {
+  .minimap { display: none; }
+}
+
+/* bigger, thumb-friendly controls with safe-area padding */
+body.touch .touch-controls { height: 210px; }
+body.touch .touch-controls .stick {
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  width: 132px; height: 132px;
+}
+body.touch .touch-controls .stick .knob { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+body.touch .touch-controls .action {
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  width: 96px; height: 96px; font-size: 13px;
+}
+body.touch .touch-controls .action-stack {
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  gap: 7px;
+}
+body.touch .touch-controls .action.secondary.mini { width: 54px; height: 46px; font-size: 8.5px; }
+body.touch .recentre { bottom: calc(196px + env(safe-area-inset-bottom, 0px)); }
+body.touch .coach { bottom: calc(246px + env(safe-area-inset-bottom, 0px)); }
+body.touch .flash { top: 26%; }
+body { overscroll-behavior: none; }
+
+/* phones: no camera picker inside the pause panel (keyboard V / 1-6 still work) */
+@media (max-width: 900px) {
+  .pause-ctl { grid-template-columns: 1fr; }
+  .cam-col { display: none; }
+}
+
+/* one-time nudge towards landscape */
+.rotate-hint {
+  display: none;
+  position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
+  font-size: 9.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #06210f; background: rgba(255, 209, 102, 0.94);
+  padding: 6px 12px; border-radius: 20px; pointer-events: none;
+  animation: rotateHint 8s ease forwards; z-index: 6;
+}
+@keyframes rotateHint {
+  0%, 78% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .rotate-hint { display: block; }
 }

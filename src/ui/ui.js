@@ -27,6 +27,7 @@ export class UI {
     this.root.innerHTML = `
       <div class="hud" id="hud">
         <div class="comp-chip hidden" id="compChip"><span id="compChipText"></span></div>
+        <div class="rotate-hint">↻ Turn your phone sideways for the widest view</div>
         <div class="scorebug" id="scorebug">
           <div class="team home">
             <div class="crest" id="crestHome">SYD</div>
@@ -63,6 +64,8 @@ export class UI {
 
         <div class="coach hidden" id="coach"><kbd id="coachKey">Q</kbd><span id="coachText"></span></div>
 
+        <button class="recentre hidden" id="btnRecentre">⌖ Recentre view</button>
+
         <div class="freeze hidden" id="freeze">
           <div class="freeze-card">
             <div class="freeze-badge">❚❚ Paused</div>
@@ -94,9 +97,8 @@ export class UI {
             <button class="action secondary mini" id="btnDummy">DUMMY</button>
             <button class="action secondary mini" id="btnLong">LONG</button>
             <button class="action secondary mini" id="btnSwitch">SWCH</button>
-            <button class="action secondary mini" id="btnCam">CAM</button>
           </div>
-          <button class="action" id="btnAction">GO</button>
+          <button class="action" id="btnAction">PASS</button>
         </div>
       </div>
 
@@ -117,6 +119,11 @@ export class UI {
     this.coachEl = this.root.querySelector('#coach');
     this.coachKey = this.root.querySelector('#coachKey');
     this.coachText = this.root.querySelector('#coachText');
+    this.actionBtn = this.root.querySelector('#btnAction');
+    this.recentreBtn = this.root.querySelector('#btnRecentre');
+    if (this.recentreBtn) {
+      this.recentreBtn.addEventListener('click', () => this.onRecentre && this.onRecentre());
+    }
     this.freezeEl = this.root.querySelector('#freeze');
     this.freezeEl.querySelector('#frzResume').addEventListener('click', () => this.onResume && this.onResume());
     this.freezeEl.querySelector('#frzRules').addEventListener('click', () => this.onRules && this.onRules());
@@ -537,10 +544,6 @@ export class UI {
         </div>
         <div class="pause-ctl">
           <div class="ctl-col">
-            <h3>Camera</h3>
-            <div class="seg" id="segCam"></div>
-          </div>
-          <div class="ctl-col">
             <h3>Controls</h3>
             <div class="key-list">
               <span><b>W A S D</b> run</span>
@@ -550,7 +553,12 @@ export class UI {
               <span><b>Q</b> sidestep · <b>E</b> dummy</span>
               <span><b>K</b> dive (touch / try line)</span>
               <span><b>C</b> switch defender · <b>V</b> camera</span>
+              <span><b>Drag the pitch</b> to look around</span>
             </div>
+          </div>
+          <div class="ctl-col cam-col">
+            <h3>Camera</h3>
+            <div class="seg" id="segCam"></div>
           </div>
         </div>
         <div class="buttons">
@@ -582,6 +590,16 @@ export class UI {
 
   showFreeze(show) {
     if (this.freezeEl) this.freezeEl.classList.toggle('hidden', !show);
+  }
+
+  // the big touch button says what it will do right now
+  setActionLabel(text) {
+    if (!this.actionBtn || !text || this.actionBtn.textContent === text) return;
+    this.actionBtn.textContent = text;
+  }
+
+  showRecentre(show) {
+    if (this.recentreBtn) this.recentreBtn.classList.toggle('hidden', !show);
   }
 
   showFullTime(match, handlers) {
@@ -806,16 +824,16 @@ export class UI {
   tutorialMoves() {
     return [
       { key: 'W A S D', touch: 'STICK', name: 'Run', when: 'W attacks the far try line. Keep the ball in front of you and pick a lane.' },
-      { key: 'SPACE', touch: 'GO', name: 'Pass backwards', when: 'When a defender closes on you. The ball must go behind the carrier — never forward.' },
+      { key: 'SPACE', touch: 'PASS', name: 'Pass backwards', when: 'When a defender closes on you. The ball must go behind the carrier — never forward.' },
       { key: 'J', touch: 'LONG', name: 'Long pass', when: 'To beat a compressed line, or to find a winger when you are down to your last touch.' },
       { key: 'Q', touch: 'STEP', name: 'Sidestep', when: 'One on one about 3 m from a defender — cut across him and go.' },
       { key: 'E', touch: 'DUMMY', name: 'Dummy', when: 'Show the ball to freeze the line, then run into the gap you just made.' },
       { key: 'K', touch: 'DIVE', name: 'Dive for the line', when: 'Inside the last five metres — a dive grounds the ball before a touch can land.' },
-      { key: 'SPACE', touch: 'GO', name: 'Quick play-the-ball', when: 'At your own restart: play it fast and catch defenders still walking back.' },
-      { key: 'SPACE', touch: 'GO', name: 'Dive on the loose ball', when: 'Defending — the moment the ball hits the ground near you.' },
+      { key: 'SPACE', touch: 'PLAY', name: 'Quick play-the-ball', when: 'At your own restart: play it fast and catch defenders still walking back.' },
+      { key: 'SPACE', touch: 'DIVE', name: 'Dive on the loose ball', when: 'Defending — the moment the ball hits the ground near you.' },
       { key: 'C', touch: 'SWCH', name: 'Switch defender', when: 'Defending: take the defender nearest the ball, then close the space.' },
       { key: '⇧', touch: '—', name: 'Sprint', when: 'In the clear or chasing a break. It burns stamina, so pick your moment.' },
-      { key: 'V', touch: 'CAM', name: 'Camera', when: 'Any time — V cycles six angles, 1 to 6 picks one.' },
+      { key: 'V', touch: '—', name: 'Camera', when: 'Any time — V cycles six angles, 1 to 6 picks one.' },
       { key: 'P / ESC', touch: '❚❚', name: 'Pause', when: 'Freezes the screen where it stands, without leaving the match.' },
     ];
   }

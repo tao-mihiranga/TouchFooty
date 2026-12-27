@@ -340,6 +340,19 @@ function resumeGame() {
 ui.onResume = () => { resumeGame(); };
 ui.onRules = () => { sfx.ui(); ui.showPause(true); };
 ui.onCloseRules = () => { sfx.ui(); ui.showPause(false); };
+ui.onRecentre = () => { sfx.ui(); recentreCamera(); };
+
+// the touch button follows the game state: PASS / PLAY / DIVE
+function updateActionLabel() {
+  if (!match) return;
+  let label = 'PASS';
+  if (match.state === 'setpiece') {
+    label = match.setpiece && match.setpiece.team === match.humanTeam ? 'PLAY' : 'DIVE';
+  } else if (match.possession !== match.humanTeam) {
+    label = 'DIVE';
+  }
+  ui.setActionLabel(label);
+}
 ui.onQuit = () => {
   mode = 'menu';
   series = null;
@@ -390,6 +403,80 @@ ui.setCameraList(CAMERAS.map((c) => c.name), camIndex);
 ui.setCamera(cameraName());
 ui.onCamera = (i) => { setCamera(i); ui.tick(`Camera · ${cameraName()}`); };
 
+// --- framing helpers: the ball and the player you are steering must both stay
+// on screen, whatever rig is running.
+
+const UP = new THREE.Vector3(0, 1, 0);
+const focus = new THREE.Vector3(0, 1, 0);
+const tmpA = new THREE.Vector3();
+const tmpB = new THREE.Vector3();
+const ballPt = new THREE.Vector3();
+const ctrlPt = new THREE.Vector3();
+let hasCtrl = false;
+
+// free look: drag the pitch to orbit the view around the action
+const look = { yaw: 0, pitch: 0, zoom: 1, idle: 9, dragging: false };
+
+const lookOffsetActive = () => Math.abs(look.yaw) > 0.002 || Math.abs(look.pitch) > 0.002 || Math.abs(look.zoom - 1) > 0.002;
+
+function panCamera(dxPx, dyPx) {
+  look.yaw -= dxPx * 0.0055;
+  look.pitch = clamp(look.pitch + dyPx * 0.0035, -0.9, 1.6);
+  look.idle = 0;
+  look.dragging = true;
+  ui.showRecentre(lookOffsetActive());
+}
+
+function zoomCamera(factor) {
+  look.zoom = clamp(look.zoom * factor, 0.5, 2.4);
+  look.idle = 0;
+  ui.showRecentre(lookOffsetActive());
+}
+
+function recentreCamera() {
+  look.yaw = 0;
+  look.pitch = 0;
+  look.zoom = 1;
+  look.idle = 9;
+  camSnap = true;
+  ui.showRecentre(false);
+}
+
+function updateFocus() {
+  const b = match.ball;
+  const c = match.controlled;
+  hasCtrl = !!c;
+  ballPt.set(b.x, 1.0, b.z);
+  if (c) ctrlPt.set(c.x, 1.0, c.z);
+  // follow the ball mostly, but lean toward the player you are driving so the
+  // defender you control never drifts off the screen
+  focus.copy(ballPt);
+  if (c) focus.lerp(ctrlPt, 0.38);
+}
+
+// pull the camera back until both the ball and the controlled player fit
+function fitDistance(lookV, camV, fovDeg) {
+  const aspect = camera.aspect || 1.6;
+  const vHalf = (fovDeg * Math.PI) / 180 / 2;
+  const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  const half = Math.max(0.12, Math.min(vHalf, hHalf) * 0.82);
+  let need = ballPt.distanceTo(lookV);
+  if (hasCtrl) need = Math.max(need, ctrlPt.distanceTo(lookV));
+  const want = need / Math.tan(half);
+  const base = camV.distanceTo(lookV);
+  if (!Number.isFinite(want) || want <= base) return base;
+  return Math.min(want, base * 2.4);
+}
+
+function applyLook(camV, lookV) {
+  if (!lookOffsetActive()) return;
+  tmpA.copy(camV).sub(lookV);
+  tmpA.applyAxisAngle(UP, look.yaw);
+  tmpA.multiplyScalar(look.zoom);
+  tmpA.y = Math.max(2.2, tmpA.y + look.pitch * 9);
+  camV.copy(lookV).add(tmpA);
+}
+
 function updateCamera(dt, force = false) {
   if (demo) {
     const a = clockTime * 0.045;
@@ -408,50 +495,53 @@ function updateCamera(dt, force = false) {
   const atk = teamDir(match.possession ?? 0);
   let fovTarget = 44, followK = 5.2, lookK = 6.5;
 
+  updateFocus();
+  const fx = focus.x, fz = focus.z;
+
   switch (CAMERAS[camIndex].id) {
     // classic TV angle, high and side-on, tracking the ball up and down
     case 'broadcast': {
-      const tx = clamp(b.x * 0.62, -16, 16);
-      const tz = clamp(b.z + 25.5, -30, 68);
-      camDes.set(tx, Math.abs(b.z) > 24 ? 14.2 : 15.8, tz);
-      lookDes.set(b.x * 0.8, 1.3, b.z - 8);
+      const tx = clamp(fx * 0.62, -16, 16);
+      const tz = clamp(fz + 25.5, -30, 68);
+      camDes.set(tx, Math.abs(fz) > 24 ? 14.2 : 15.8, tz);
+      lookDes.set(fx * 0.8, 1.3, fz - 8);
       fovTarget = 44; followK = 5.2; lookK = 6.5;
       break;
     }
     // low and directly behind the attacking side, looking downfield
     case 'behind': {
       camDes.set(
-        clamp(b.x * 0.85, -16, 16),
+        clamp(fx * 0.85, -16, 16),
         8.4,
-        clamp(b.z - atk * 11.5, -62, 70),
+        clamp(fz - atk * 11.5, -62, 70),
       );
-      lookDes.set(b.x * 0.9, 1.0, b.z + atk * 13);
+      lookDes.set(fx * 0.9, 1.0, fz + atk * 13);
       fovTarget = 52; followK = 4.4; lookK = 5.8;
       break;
     }
     // over the shoulder of whoever you are steering
     case 'chase': {
-      const p = (b.mode === 'held' && b.carrier) || match.controlled;
+      const p = match.controlled || (b.mode === 'held' && b.carrier);
       if (p) {
-        const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
-        camDes.set(p.x - fx * 6.2, 4.3, p.z - fz * 6.2);
-        lookDes.set(p.x + fx * 10, 1.05, p.z + fz * 10);
+        const fx2 = Math.sin(p.facing), fz2 = Math.cos(p.facing);
+        camDes.set(p.x - fx2 * 6.2, 4.3, p.z - fz2 * 6.2);
+        lookDes.set(p.x + fx2 * 10, 1.05, p.z + fz2 * 10);
       }
-      fovTarget = 62; followK = 8.0; lookK = 9.0;
+      fovTarget = 60; followK = 8.0; lookK = 9.0;
       break;
     }
     // coaching-box view: the whole line in frame
     case 'high': {
-      camDes.set(clamp(b.x * 0.35, -10, 10), 34, clamp(b.z + 40, -16, 74));
-      lookDes.set(b.x * 0.5, 0, b.z - 6);
+      camDes.set(clamp(fx * 0.35, -10, 10), 34, clamp(fz + 40, -16, 74));
+      lookDes.set(fx * 0.5, 0, fz - 6);
       fovTarget = 46; followK = 3.0; lookK = 3.8;
       break;
     }
     // across the field from the far touchline
     case 'side': {
       const side = b.x >= 0 ? -1 : 1;
-      camDes.set(side * 33, 6.6, clamp(b.z * 0.9, -52, 58));
-      lookDes.set(b.x * 0.55, 1.25, b.z);
+      camDes.set(side * 33, 6.6, clamp(fz * 0.9, -52, 58));
+      lookDes.set(fx * 0.55, 1.25, fz);
       fovTarget = 50; followK = 4.0; lookK = 5.5;
       break;
     }
@@ -460,14 +550,34 @@ function updateCamera(dt, force = false) {
     default: {
       orbitAngle += dt * 0.16;
       camDes.set(
-        Math.sin(orbitAngle) * 30 + b.x * 0.4,
+        Math.sin(orbitAngle) * 30 + fx * 0.4,
         15 + Math.sin(orbitAngle * 0.7) * 4,
-        Math.cos(orbitAngle) * 32 + b.z * 0.4,
+        Math.cos(orbitAngle) * 32 + fz * 0.4,
       );
-      lookDes.set(b.x, 1.0, b.z);
+      lookDes.set(fx, 1.0, fz);
       fovTarget = 48; followK = 2.4; lookK = 4.0;
       break;
     }
+  }
+
+  // free look: orbit / tilt / zoom around the focus point
+  if (!look.dragging) look.idle += dt;
+  if (!look.dragging && look.idle > 5 && lookOffsetActive()) {
+    const k = 1 - Math.exp(-1.6 * dt);
+    look.yaw += (0 - look.yaw) * k;
+    look.pitch += (0 - look.pitch) * k;
+    look.zoom += (1 - look.zoom) * k;
+    if (!lookOffsetActive()) { look.yaw = 0; look.pitch = 0; look.zoom = 1; ui.showRecentre(false); }
+  }
+  applyLook(camDes, lookDes);
+
+  // keep the ball and your player inside the frame
+  tmpB.copy(camDes).sub(lookDes);
+  const dist = tmpB.length() || 1;
+  const fit = fitDistance(lookDes, camDes, fovTarget);
+  if (fit > dist) {
+    tmpB.multiplyScalar(fit / dist);
+    camDes.copy(lookDes).add(tmpB);
   }
 
   camPos.y = Math.max(1.7, camPos.y);
@@ -489,6 +599,61 @@ function updateCamera(dt, force = false) {
   camera.fov += (target - camera.fov) * (1 - Math.exp(-4 * dt));
   camera.updateProjectionMatrix();
 }
+
+// --- drag the pitch to look around (mouse or finger), pinch to zoom
+function bindLookControls(el) {
+  if (!el || typeof el.addEventListener !== 'function') return;
+  const pointers = new Map();
+  let pinchStart = 0;
+  let moved = 0;
+
+  const dist = () => {
+    const [a, b2] = [...pointers.values()];
+    return Math.hypot(a.x - b2.x, a.y - b2.y);
+  };
+
+  el.addEventListener('pointerdown', (e) => {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = 0;
+    look.dragging = true;
+    look.idle = 0;
+    if (pointers.size === 2) pinchStart = dist();
+    if (el.setPointerCapture) { try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) return;
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved < 3) return;            // a tap is not a look
+      panCamera(dx, dy);
+    } else if (pointers.size === 2 && pinchStart > 0) {
+      const d = dist();
+      if (Math.abs(d - pinchStart) > 6) {
+        zoomCamera(d / pinchStart > 1 ? 1.02 : 0.98);
+        pinchStart = d;
+      }
+    }
+  });
+
+  const end = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) {
+      look.dragging = false;
+      look.idle = 0;
+    }
+    pinchStart = 0;
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerleave', end);
+}
+
+bindLookControls(renderer.domElement);
 
 // ---------------------------------------------------------------- visuals
 
@@ -608,6 +773,13 @@ function primaryAction() {
   else { coachMark('dive'); match.humanDive(); }
 }
 
+function buzz(pattern) {
+  if (!isTouch) return;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+  } catch (e) { /* ignore */ }
+}
+
 function isTyping(target) {
   if (!target) return false;
   const tag = (target.tagName || '').toUpperCase();
@@ -713,7 +885,6 @@ onButton('btnDummy', () => match.humanDummy());
 onButton('btnLong', () => match.humanPass(true));
 onButton('btnDive', () => match.humanDive());
 onButton('btnSwitch', () => match.switchDefender());
-onButton('btnCam', () => cycleCamera(1));
 
 // pause / mute buttons in HUD
 const btnPause = document.getElementById('btnPause');
@@ -744,6 +915,7 @@ function handleEvents() {
     switch (e.type) {
       case 'touch':
         sfx.touch();
+        buzz(18);
         spawnMarker(e.x, e.z, 0xffffff);
         ui.tick(`Touch ${Math.min(e.touches, 6)}`);
         break;
@@ -758,6 +930,7 @@ function handleEvents() {
         break;
       case 'try':
         sfx.try();
+        buzz([28, 40, 60]);
         shake = 1;
         break;
       case 'intercept':
@@ -769,6 +942,7 @@ function handleEvents() {
         if (e.withBall) spawnMarker(match.ball.x, match.ball.z, 0x9be564);
         break;
       case 'step':
+        buzz(10);
         sfx.noise(0.05, 700, 0.045);
         ui.tick('Sidestep');
         break;
@@ -844,6 +1018,7 @@ function frame(now) {
     handleEvents();
     if (mode === 'playing') ui.update(match, dt);
     if (mode === 'playing') updateCoach(dt);
+    if (mode === 'playing') updateActionLabel();
     updateVisuals(dt);
     updateCamera(dt);
   } else if (mode === 'paused') {
@@ -884,6 +1059,8 @@ function frame(now) {
     stop() { running = false; },
     frame, ui, sfx, camera, renderer, scene,
     cameras: CAMERAS.map((c) => c.id),
+    panCamera, zoomCamera, recentreCamera,
+    get lookOffset() { return { yaw: look.yaw, pitch: look.pitch, zoom: look.zoom }; },
     get series() { return series; },
     coach, kickOff,
     cameraName,
