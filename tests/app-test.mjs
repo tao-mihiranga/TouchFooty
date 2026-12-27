@@ -164,6 +164,30 @@ check('coach tells you what to press', () => {
   if (!document.getElementById('coachText').textContent.trim()) throw new Error('prompt has no text');
 });
 
+check('touch pad has no camera button and the big button says what it does', () => {
+  if (document.getElementById('btnCam')) throw new Error('camera button still on the touch pad');
+  const act = document.getElementById('btnAction');
+  if (!act) throw new Error('no action button');
+  if (act.textContent !== 'PASS') throw new Error(`action button reads "${act.textContent}"`);
+  const m = app.match;
+  // attacking → PASS
+  const mine = m.teams[0].players[1];
+  mine.x = 0; mine.z = 0; mine.grace = 6;
+  m.giveBall(mine, false);
+  m.state = 'live';
+  m.tryTimer = 0;
+  step(2);
+  if (document.getElementById('btnAction').textContent !== 'PASS') throw new Error('should read PASS in possession');
+  // defending → DIVE
+  const theirs = m.teams[1].players[1];
+  theirs.x = 0; theirs.z = 0; theirs.grace = 6;
+  m.giveBall(theirs, false);
+  m.state = 'live';
+  m.tryTimer = 0;
+  step(2);
+  if (document.getElementById('btnAction').textContent !== 'DIVE') throw new Error('should read DIVE in defence');
+});
+
 check('start match from menu', () => {
   step(5);
   if (app.mode !== 'playing') throw new Error(`mode is ${app.mode}`);
@@ -269,7 +293,7 @@ check('every camera keeps the ball in frame', () => {
   const v = new THREE.Vector3();
   for (let i = 0; i < app.cameras.length; i++) {
     app.setCamera(i);
-    step(6);
+    step(8);
     cam.updateMatrixWorld(true);
     v.set(m.ball.x, 1.0, m.ball.z).project(cam);
     if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) throw new Error(`${app.cameraName()}: projection NaN`);
@@ -277,9 +301,41 @@ check('every camera keeps the ball in frame', () => {
     if (Math.abs(v.x) > 1.12 || Math.abs(v.y) > 1.12) {
       throw new Error(`${app.cameraName()}: ball off screen at ndc(${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
     }
+    // the player you are steering has to be on screen too
+    const c = m.controlled;
+    if (c) {
+      v.set(c.x, 1.0, c.z).project(cam);
+      if (v.z <= 1 && (Math.abs(v.x) > 1.15 || Math.abs(v.y) > 1.15)) {
+        throw new Error(`${app.cameraName()}: controlled player off screen at ndc(${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
+      }
+    }
   }
   app.setCamera(0);
   step(4);
+});
+
+check('drag to look around, then recentre', () => {
+  const m = app.match;
+  app.setCamera(0);
+  step(10);
+  const before = app.camera.position.clone();
+  app.panCamera(220, -60);
+  if (Math.abs(app.lookOffset.yaw) < 0.2) throw new Error('drag did not rotate the view');
+  if (document.getElementById('btnRecentre').classList.contains('hidden')) throw new Error('recentre pill hidden while looking around');
+  step(20);
+  if (app.camera.position.distanceTo(before) < 2) throw new Error('camera did not move when looking around');
+  // the ball must still be in frame after orbiting
+  const cam = app.camera;
+  cam.updateMatrixWorld(true);
+  const v = new THREE.Vector3(m.ball.x, 1.0, m.ball.z).project(cam);
+  if (Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) throw new Error(`ball left the frame while looking around (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
+  // zoom + recentre
+  app.zoomCamera(0.9);
+  if (app.lookOffset.zoom >= 1) throw new Error('zoom did not change');
+  click('btnRecentre');
+  if (Math.abs(app.lookOffset.yaw) > 0.001 || Math.abs(app.lookOffset.zoom - 1) > 0.001) throw new Error('recentre did not reset the view');
+  if (!document.getElementById('btnRecentre').classList.contains('hidden')) throw new Error('recentre pill still up');
+  step(6);
 });
 
 check('stamina drains on sprint and the HUD bar follows', () => {

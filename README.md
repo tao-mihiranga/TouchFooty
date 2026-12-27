@@ -57,6 +57,25 @@ A competition run gives you 1–5 rounds against rotating opponents, with your o
 (leave the field blank to use the competition's name). The HUD shows the competition and the
 round; at full time the competition panel lists every result and hands out the title.
 
+## On a phone
+
+The layout is built for thumbs first:
+
+- The touch/stamina panel and the camera chip are hidden on small screens — the scorebug, the
+  pitch and the controls are all that is left on screen.
+- The big action button says what it will actually do: **PASS** when your side has it, **PLAY**
+  at your own restart, **DIVE** in defence. STEP, DUMMY, LONG and SWCH sit above it; there is no
+  camera button on the pad (cameras stay on `V` / `1`–`6` and in the pause panel).
+- **Drag anywhere on the pitch to look around** — one finger orbits, two fingers pinch to zoom.
+  A *Recentre view* pill appears while the view is offset and eases back automatically after a
+  few seconds.
+- The camera keeps both the ball **and** the player you are steering in frame: it leans the
+  focus toward your player and pulls the rig back when the two drift apart, so the action never
+  slides off the screen.
+- Controls respect iOS safe areas, the joystick and action button are bigger, page scrolling and
+  pinch-zoom are disabled over the pitch, and touches / tries / sidesteps give a short haptic
+  buzz where the browser supports it.
+
 ## Warm-up before kick-off
 
 Pressing **Tap off** opens a warm-up card before the first whistle: **all twelve moves** — run,
