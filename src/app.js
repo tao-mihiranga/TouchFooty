@@ -4,6 +4,7 @@ import { Match } from './sim/match.js';
 import { UI } from './ui/ui.js';
 import { SFX } from './audio.js';
 import { CLUBS, MATCH_LENGTHS, clamp, teamDir } from './sim/constants.js';
+import { ballTexture } from './render/textures.js';
 
 // Starts the game against a world built by createWorld() (see render/world.js).
 // Kept free of renderer construction so it can be driven headlessly in tests.
@@ -29,12 +30,15 @@ if (isTouch) document.body.classList.add('touch');
 // ------------------------------------------------------------------ props
 
 const ball = new THREE.Mesh(
-  new THREE.SphereGeometry(0.11, 18, 14),
-  new THREE.MeshStandardMaterial({ color: 0xf7efd9, roughness: 0.55, metalness: 0.05 }),
+  new THREE.SphereGeometry(0.115, 24, 18),
+  new THREE.MeshStandardMaterial({
+    map: ballTexture(), roughness: 0.52, metalness: 0.04,
+  }),
 );
-ball.scale.set(0.82, 1.65, 0.82);
+ball.scale.set(0.74, 0.74, 1.35);
 ball.castShadow = true;
 scene.add(ball);
+const ballBlob = world.ballBlob || null;
 
 const ringGeo = new THREE.RingGeometry(0.5, 0.68, 30);
 const ctrlRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
@@ -307,12 +311,19 @@ function updateVisuals(dt) {
   }
 
   const b = match.ball;
+  if (ballBlob) {
+    ballBlob.position.x = b.x;
+    ballBlob.position.z = b.z;
+    const air = b.mode === 'held' ? 1.3 : (b.mode === 'flight' || b.mode === 'loose' ? b.y : 0);
+    ballBlob.scale.setScalar(Math.max(0.55, 1 - air * 0.35));
+    ballBlob.material.opacity = Math.max(0.06, 0.3 - air * 0.12);
+  }
   if (b.mode === 'held' && b.carrier) {
     const av = avByPlayer.get(b.carrier.id);
     if (av) {
       getHandPosition(av, tmpV);
       ball.position.copy(tmpV);
-      ball.position.y = Math.min(tmpV.y, 1.15);
+      ball.position.y = Math.min(tmpV.y, 1.55);
       ball.rotation.set(0.15, b.carrier.facing, 0.35);
     }
   } else {

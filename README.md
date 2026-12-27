@@ -75,6 +75,27 @@ The camera label sits above the minimap, and each rig keeps the ball in frame (t
 
 You always control the ball carrier in possession and the nearest defender without it. The big ring under a player marks who you have, the yellow ring marks your pass target, and the yellow line across the field shows the defensive retreat line during a restart.
 
+## What you are looking at
+
+Everything is generated in code — there are no image or model files in the repo, which is
+what keeps the single-file build self-contained.
+
+- **Players** are articulated humanoids: separate thigh/shin/knee and upper-arm/forearm/elbow
+  rigs, hands, boots with studs, a full head (nose, ears, eyes, brows, mouth), four hair styles,
+  a club jersey with shoulder yoke, collar, side panels and a numbered back, shorts with a
+  contrast stripe, socks with a band, and per-player build/skin/hair variation. Contact shadows
+  keep them readable when dynamic shadows are off.
+- **The ground** is a 1024² procedural pitch: mowing bands, blade grain, touchline wear, a
+  bump map for the light, painted in-goal lettering, 5/10 m guides, hash marks, ring and centre
+  spot, plus corner flags on the apron.
+- **Around it**: advertising boards on posts, four dugouts with seated subs, a trainer, kit bags,
+  an esky and bottles, a five-tier grandstand with aisles and stair rails, ~3.5 k instanced
+  spectators (bodies and heads), hanging banners, a big screen, a broadcast camera platform and
+  four floodlight towers with additive glow.
+- **Light**: a sun with soft shadow maps, hemisphere fill, sky bounce, a gradient sky dome with a
+  sun disc and halo, drifting cloud cards, plus a light CSS grade (vignette and warm lift) over
+  the canvas.
+
 ## The rules in the game
 
 The engine is built on the Touch Football Australia 8th-edition rules (the rules NRL Touch is played under), not rugby league.
@@ -106,6 +127,7 @@ src/
   ui/ui.js        broadcast HUD, minimap, menus, full-time stats
   audio.js        WebAudio synthesis (whistle, touch, pass, try, crowd)
   app.js          camera rigs, input, effects, game loop (renderer injected)
+  render/textures.js  every surface: turf, ball, decals, clouds, crowd banners
   main.js         boots the world + app, with visible failure screens
 scripts/
   build-standalone.mjs  bundles everything into touch-footy-3d.html

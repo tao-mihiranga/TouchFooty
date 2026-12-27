@@ -59,6 +59,27 @@ check('scene has field + crowd', () => {
   console.log(`      ${meshes} meshes, ${instanced} instanced, ${world.scene.children.length} roots`);
 });
 
+check('scene is detailed: crowd, sky, props, shadows', () => {
+  let instanced = 0;
+  let crowd = 0;
+  let shaders = 0;
+  let sprites = 0;
+  let casters = 0;
+  world.scene.traverse((o) => {
+    if (o.isInstancedMesh) { instanced++; crowd += o.count; }
+    if (o.material && o.material.isShaderMaterial) shaders++;
+    if (o.isSprite) sprites++;
+    if (o.castShadow) casters++;
+  });
+  if (instanced < 2) throw new Error('crowd should be at least body + head instances');
+  if (crowd < 2000) throw new Error(`only ${crowd} crowd instances`);
+  if (shaders < 1) throw new Error('no sky shader');
+  if (sprites < 4) throw new Error(`only ${sprites} light glows`);
+  if (casters < 40) throw new Error(`only ${casters} shadow casters`);
+  if (!world.ballBlob) throw new Error('no ball contact shadow');
+  console.log(`      crowd ${crowd} instances, ${sprites} sprites, ${casters} casters`);
+});
+
 const match = new Match({ difficulty: 'normal', halfSeconds: 60, humanControl: true, humanTeam: 0 });
 let avatars = new Map();
 check('avatars build', () => {
@@ -70,6 +91,20 @@ check('avatars build', () => {
     }
   }
 });
+check('avatar is a detailed humanoid', () => {
+  const av = createAvatar(CLUBS[2], 9, 4);
+  let meshes = 0;
+  av.group.traverse((o) => { if (o.isMesh) meshes++; });
+  if (meshes < 30) throw new Error(`only ${meshes} meshes on a player`);
+  const bb = new THREE.Box3().setFromObject(av.group);
+  const size = bb.getSize(new THREE.Vector3());
+  if (size.y < 1.75 || size.y > 2.05) throw new Error(`player is ${size.y.toFixed(2)} m tall`);
+  if (Math.abs(bb.min.y) > 0.08) throw new Error(`player is ${bb.min.y.toFixed(2)} m off the ground`);
+  if (!av.knees || av.knees.length !== 2) throw new Error('no knee joints');
+  if (!av.forearms || av.forearms.length !== 2) throw new Error('no elbow joints');
+  console.log(`      ${meshes} meshes, ${size.y.toFixed(2)} m tall`);
+});
+
 check('avatar animates', () => {
   const p = match.teams[0].players[0];
   p.vx = 6; p.vz = 2; p.phase = 3.2;
