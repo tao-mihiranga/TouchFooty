@@ -35,7 +35,8 @@ The setup screen is a real match builder, not just a club picker.
   name (or set it yourself, up to four characters) and drives the scorebug crest.
 - **Jersey colours** — primary and trim pickers per side. Colours flow straight through to
   the 3D kit, socks, crest and HUD. Picking a stock club resets that side to its kit.
-- **Club logo** — upload a PNG, JPG, SVG or WebP up to 400 kB. It is drawn on the scorebug
+- **Club logo** — upload a PNG, JPG, WebP or SVG (HEIC too, wherever the browser can
+  decode it — Safari yes, Chrome no, and the game says so rather than failing silently). It is drawn on the scorebug
   crest and on the player's chest, and is stored with the rest of your setup in
   `localStorage` (wrapped in try/catch so a sandboxed iframe cannot break the game).
 - **Format** — *Single match* for a one-off game, or *Competition* for a run of rounds.
@@ -58,9 +59,12 @@ round; at full time the competition panel lists every result and hands out the t
 
 ## Warm-up before kick-off
 
-Pressing **Tap off** opens a warm-up card before the first whistle: every move with its key
-and its touch-pad button, plus the six-touch rule. Untick *Show this warm-up before each
-match* once you know them.
+Pressing **Tap off** opens a warm-up card before the first whistle: **all twelve moves** — run,
+pass, long pass, sidestep, dummy, dive for the line, quick play-the-ball, dive on the loose
+ball, switch defender, sprint, camera and pause — each with its key, its touch-pad button and
+a line on *when to use it*, plus a short "what to do" list (six touches, backwards passes,
+where the roll ball comes from). Untick *Show this warm-up before each match* once you know
+them.
 
 During the match an on-screen coach shows **which key to press right now** — `Q` when a
 defender closes on the ball carrier, `E` to sell a dummy, `K` near the try line, `SPACE` for
@@ -81,7 +85,7 @@ warm-up card.
 | `K` | **dive** — ground the ball on the line, or dive on a loose ball |
 | `C` | switch to the next defender |
 | `V` | cycle camera · `1`–`6` pick one directly |
-| `P` / `Esc` | pause |
+| `P` / `Esc` | pause — freezes the match where it stands (the field stays on screen); the rules panel is a button away |
 | `M` | mute |
 
 On a phone or tablet you get a virtual stick plus GO (the context button), STEP, DUMMY, LONG, SWCH and CAM buttons automatically.
@@ -131,7 +135,7 @@ what keeps the single-file build self-contained.
   spot, plus corner flags on the apron.
 - **Around it**: advertising boards on posts, four dugouts with seated subs, a trainer, kit bags,
   an esky and bottles, a five-tier grandstand with aisles and stair rails, ~3.5 k instanced
-  spectators (bodies and heads), hanging banners, a big screen, a broadcast camera platform and
+  spectators (bodies and heads), hanging banners, a broadcast camera platform and
   four floodlight towers with additive glow.
 - **Light**: a sun with soft shadow maps, hemisphere fill, sky bounce, a gradient sky dome with a
   sun disc and halo, drifting cloud cards, plus a light CSS grade (vignette and warm lift) over

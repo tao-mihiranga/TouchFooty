@@ -152,22 +152,6 @@ export function concreteTexture() {
 
 // ---------------------------------------------------------------- decals
 
-export function inGoalText(text, color = 'rgba(255,255,255,0.30)') {
-  return memo(`inGoal:${text}:${color}`, () => {
-    const c = canvas(1024, 256);
-    const g = c.getContext('2d');
-    g.clearRect(0, 0, 1024, 256);
-    g.fillStyle = color;
-    g.font = 'bold 128px Arial, Helvetica, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(text, 512, 118);
-    g.font = 'bold 40px Arial, Helvetica, sans-serif';
-    g.fillText('TOUCH FOOTY 3D', 512, 208);
-    return finish(c);
-  });
-}
-
 export function numberDecal(num, fill, outline) {
   return memo(`num:${num}:${fill}:${outline}`, () => {
     const c = canvas(256, 256);
@@ -283,33 +267,6 @@ export function glowTexture() {
     g.fillStyle = grd;
     g.fillRect(0, 0, S, S);
     return finish(c, { srgb: false });
-  });
-}
-
-export function screenTexture(title, sub) {
-  return memo(`screen:${title}:${sub}`, () => {
-    const W = 512, H = 288;
-    const c = canvas(W, H);
-    const g = c.getContext('2d');
-    const grd = g.createLinearGradient(0, 0, 0, H);
-    grd.addColorStop(0, '#0b1a2a');
-    grd.addColorStop(1, '#050b12');
-    g.fillStyle = grd;
-    g.fillRect(0, 0, W, H);
-    for (let y = 0; y < H; y += 4) {
-      g.fillStyle = 'rgba(255,255,255,0.025)';
-      g.fillRect(0, y, W, 1);
-    }
-    g.fillStyle = '#55ec97';
-    g.font = 'bold 58px Arial, Helvetica, sans-serif';
-    g.textAlign = 'center';
-    g.fillText(title, W / 2, 120);
-    g.fillStyle = '#ffffff';
-    g.font = 'bold 30px Arial, Helvetica, sans-serif';
-    g.fillText(sub, W / 2, 176);
-    g.fillStyle = 'rgba(85,236,151,0.85)';
-    g.fillRect(70, 210, W - 140, 6);
-    return finish(c);
   });
 }
 

@@ -160,6 +160,8 @@ function buildMatch(opts, isDemo = false) {
     ui.hideFullTime();
     ui.hideSeries();
     ui.hideTutorial();
+    ui.showFreeze(false);
+    ui.showPause(false);
     mode = 'playing';
     coachReset();
     const place = series ? `${series.name} · round ${series.index + 1}` : 'Six touches · play the ball';
@@ -318,10 +320,30 @@ ui.onStart = (s) => {
   }
   kickOff();
 };
-ui.onResume = () => { mode = 'playing'; ui.showPause(false); };
+// Freezing the match keeps the 3D frame on screen — no panel over the top
+// unless the player asks for the rules.
+function pauseGame() {
+  if (mode !== 'playing') return;
+  mode = 'paused';
+  sfx.ui();
+  ui.showFreeze(true);
+}
+
+function resumeGame() {
+  if (mode !== 'paused') return;
+  mode = 'playing';
+  sfx.ui();
+  ui.showFreeze(false);
+  ui.showPause(false);
+}
+
+ui.onResume = () => { resumeGame(); };
+ui.onRules = () => { sfx.ui(); ui.showPause(true); };
+ui.onCloseRules = () => { sfx.ui(); ui.showPause(false); };
 ui.onQuit = () => {
   mode = 'menu';
   series = null;
+  ui.showFreeze(false);
   ui.showPause(false);
   ui.showMenu();
   ui.hideSeries();
@@ -586,13 +608,22 @@ function primaryAction() {
   else { coachMark('dive'); match.humanDive(); }
 }
 
+function isTyping(target) {
+  if (!target) return false;
+  const tag = (target.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true;
+}
+
 window.addEventListener('keydown', (e) => {
+  // team names, competition names and anything else typed into a field:
+  // spaces and arrows belong to the field, not to the game
+  if (isTyping(e.target)) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) { keys.add(e.code); return; }
   keys.add(e.code);
   if (e.code === 'Escape' || e.code === 'KeyP') {
-    if (mode === 'playing') { mode = 'paused'; ui.showPause(true); }
-    else if (mode === 'paused') { mode = 'playing'; ui.showPause(false); }
+    if (mode === 'playing') pauseGame();
+    else if (mode === 'paused') resumeGame();
   }
   if (e.code === 'KeyM') {
     const m = sfx.toggleMute();
@@ -688,7 +719,8 @@ onButton('btnCam', () => cycleCamera(1));
 const btnPause = document.getElementById('btnPause');
 const btnMute = document.getElementById('btnMute');
 if (btnPause) btnPause.addEventListener('click', () => {
-  if (mode === 'playing') { mode = 'paused'; ui.showPause(true); }
+  if (mode === 'playing') pauseGame();
+  else if (mode === 'paused') resumeGame();
 });
 if (btnMute) btnMute.addEventListener('click', () => {
   const m = sfx.toggleMute();

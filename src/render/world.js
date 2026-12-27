@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { HALF_L, HALF_W, TRY_DEPTH, CLUBS } from '../sim/constants.js';
 import {
-  pitchTexture, turfBump, concreteTexture, inGoalText, blobShadow,
-  cloudTexture, glowTexture, screenTexture, bannerTexture,
+  pitchTexture, turfBump, concreteTexture, blobShadow,
+  cloudTexture, glowTexture, bannerTexture,
 } from './textures.js';
 
 const L = HALF_L;
@@ -255,22 +255,6 @@ export function buildScene() {
     addLine(marks, side * (W - 10), -L, side * (W - 10), L, 0.12, true, dim);
   }
 
-  // painted in-goal lettering
-  for (const side of [-1, 1]) {
-    const decal = new THREE.Mesh(
-      new THREE.PlaneGeometry(30, 7.5),
-      new THREE.MeshBasicMaterial({
-        map: inGoalText(side < 0 ? 'TOUCH' : 'FOOTY', 'rgba(255,255,255,0.22)'),
-        transparent: true, opacity: 0.9, depthWrite: false,
-      }),
-    );
-    decal.rotation.x = -Math.PI / 2;
-    if (side > 0) decal.rotation.z = Math.PI;
-    decal.position.set(0, 0.028, side * (L + D / 2));
-    decal.renderOrder = 2;
-    marks.add(decal);
-  }
-
   // ---------------- corner flags
   const flagPoleMat = new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.5 });
   const flagMats = [
@@ -504,20 +488,6 @@ export function buildScene() {
     scene.add(b);
   }
 
-  // ---------------- big screen at the northern end
-  const screenGroup = new THREE.Group();
-  const sg = new THREE.MeshStandardMaterial({ color: 0x141a22, roughness: 0.8 });
-  const scr = new THREE.Mesh(
-    new THREE.PlaneGeometry(15, 8.4),
-    new THREE.MeshBasicMaterial({ map: screenTexture('TOUCH FOOTY 3D', 'SIX TOUCHES · NO TACKLES') }),
-  );
-  scr.position.set(0, 7.4, -0.35);
-  screenGroup.add(scr);
-  box(16.4, 9.8, 0.7, sg, 0, 7.4, -0.75, screenGroup);
-  for (const x of [-5, 5]) cyl(0.28, 0.34, 4.2, 8, sg, x, 2.1, -0.9, screenGroup);
-  screenGroup.position.set(0, 0, -(L + D + 21));
-  scene.add(screenGroup);
-
   // ---------------- floodlights
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x59636f, roughness: 0.72, metalness: 0.35 });
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfffae8 });
@@ -555,17 +525,6 @@ export function buildScene() {
       rig.add(glow);
       scene.add(rig);
 
-      // the pool of light the rig throws on the ground
-      const pool = new THREE.Mesh(
-        new THREE.PlaneGeometry(34, 34),
-        new THREE.MeshBasicMaterial({
-          map: glowTexture(), transparent: true, opacity: 0.1,
-          blending: THREE.AdditiveBlending, depthWrite: false,
-        }),
-      );
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(px * 0.55, 0.02, pz * 0.55);
-      scene.add(pool);
     }
   }
 

@@ -63,6 +63,18 @@ export class UI {
 
         <div class="coach hidden" id="coach"><kbd id="coachKey">Q</kbd><span id="coachText"></span></div>
 
+        <div class="freeze hidden" id="freeze">
+          <div class="freeze-card">
+            <div class="freeze-badge">❚❚ Paused</div>
+            <div class="freeze-actions">
+              <button class="btn-primary slim" id="frzResume">Resume</button>
+              <button class="btn-ghost slim" id="frzRules">Rules &amp; controls</button>
+              <button class="btn-ghost slim" id="frzQuit">Quit</button>
+            </div>
+            <div class="freeze-hint">Screen frozen — press <b>P</b> or <b>Esc</b> to carry on</div>
+          </div>
+        </div>
+
         <div class="minimap">
           <div class="mm-head"><span class="mm-label">Field</span><span class="cam-chip" id="camLabel">Broadcast</span></div>
           <canvas id="minimap" width="236" height="150"></canvas>
@@ -105,6 +117,10 @@ export class UI {
     this.coachEl = this.root.querySelector('#coach');
     this.coachKey = this.root.querySelector('#coachKey');
     this.coachText = this.root.querySelector('#coachText');
+    this.freezeEl = this.root.querySelector('#freeze');
+    this.freezeEl.querySelector('#frzResume').addEventListener('click', () => this.onResume && this.onResume());
+    this.freezeEl.querySelector('#frzRules').addEventListener('click', () => this.onRules && this.onRules());
+    this.freezeEl.querySelector('#frzQuit').addEventListener('click', () => this.onQuit && this.onQuit());
     this.fullEl = this.root.querySelector('#fulltime');
     this.flashEl = this.root.querySelector('#flash');
     this.tickerEl = this.root.querySelector('#ticker');
@@ -206,7 +222,9 @@ export class UI {
         </label>
         <label class="logo-btn">
           ${logo ? 'Change logo' : 'Add logo'}
-          <input type="file" id="${id('logo')}" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden data-side="${side}">
+          <input type="file" id="${id('logo')}"
+            accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.heic,.heif"
+            hidden data-side="${side}">
         </label>
         <button class="mini-btn" data-reset="${side}">Reset kit</button>
       </div>
@@ -389,13 +407,11 @@ export class UI {
         el.addEventListener('change', () => {
           const file = el.files && el.files[0];
           if (!file) return;
-          if (file.size > 400 * 1024) { this.tick('Logo must be under 400 kB'); return; }
-          const reader = new FileReader();
-          reader.onload = () => {
-            this.settings.teams[side] = { ...this.settings.teams[side], logo: String(reader.result) };
+          this.readLogo(file, (dataUrl) => {
+            this.settings.teams[side] = { ...this.settings.teams[side], logo: dataUrl };
             this.refreshKitPreview(side);
-          };
-          reader.readAsDataURL(file);
+            this.savePrefs();
+          });
         });
       } else {
         el.addEventListener('input', () => {
@@ -424,6 +440,46 @@ export class UI {
       };
       this.onStart && this.onStart(snap);
     });
+  }
+
+  // Decode whatever the player picked (png / jpeg / webp / heic where the
+  // browser supports it), square it off and keep it small so localStorage and
+  // the single-file build stay sane.
+  readLogo(file, done) {
+    if (!/^image\//i.test(file.type || '') && !/\.(png|jpe?g|webp|heic|heif|svg)$/i.test(file.name || '')) {
+      this.tick('Pick an image file (PNG, JPG, WebP or HEIC)');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => this.tick('Could not read that file');
+    reader.onload = () => {
+      const raw = String(reader.result);
+      const img = document.createElement('img');
+      img.onload = () => {
+        try {
+          const S = 160;
+          const c = document.createElement('canvas');
+          c.width = S; c.height = S;
+          const g = c.getContext('2d');
+          g.clearRect(0, 0, S, S);
+          const scale = Math.min(S / img.width, S / img.height);
+          const w = Math.max(1, img.width * scale);
+          const h = Math.max(1, img.height * scale);
+          g.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
+          done(c.toDataURL('image/png'));
+        } catch (e) {
+          done(raw);
+        }
+      };
+      img.onerror = () => {
+        const heic = /heic|heif/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
+        this.tick(heic
+          ? 'This browser cannot open HEIC — export it as JPG or PNG'
+          : 'That image could not be opened — try PNG, JPG or WebP');
+      };
+      img.src = raw;
+    };
+    reader.readAsDataURL(file);
   }
 
   // repaint one kit row without rebuilding the whole menu (keeps focus)
@@ -499,6 +555,7 @@ export class UI {
         </div>
         <div class="buttons">
           <button class="btn-primary" id="btnResume">Resume</button>
+          <button class="btn-ghost" id="btnClose">Back to the frozen screen</button>
           <button class="btn-ghost" id="btnQuit">Quit to menu</button>
         </div>
       </div>
@@ -515,11 +572,16 @@ export class UI {
       });
     }
     this.pauseEl.querySelector('#btnResume').addEventListener('click', () => this.onResume && this.onResume());
+    this.pauseEl.querySelector('#btnClose').addEventListener('click', () => this.onCloseRules && this.onCloseRules());
     this.pauseEl.querySelector('#btnQuit').addEventListener('click', () => this.onQuit && this.onQuit());
   }
 
   showPause(show) {
     this.pauseEl.classList.toggle('hidden', !show);
+  }
+
+  showFreeze(show) {
+    if (this.freezeEl) this.freezeEl.classList.toggle('hidden', !show);
   }
 
   showFullTime(match, handlers) {
@@ -743,14 +805,28 @@ export class UI {
 
   tutorialMoves() {
     return [
-      { key: 'SPACE', touch: 'GO', name: 'Pass · play the ball', desc: 'Pass backwards when you have it. At your own restart it plays the ball quickly.' },
-      { key: 'Q', touch: 'STEP', name: 'Sidestep', desc: 'Sharp cut that wrong-foots the nearest defender. Costs a little stamina.' },
-      { key: 'E', touch: 'DUMMY', name: 'Dummy', desc: 'Sell the pass — defenders in front of you freeze for a beat.' },
-      { key: 'J', touch: 'LONG', name: 'Long pass', desc: 'Flat, wide pass to beat a compressed defensive line.' },
-      { key: 'K', touch: 'DIVE', name: 'Dive', desc: 'Ground the ball on the try line, or dive on a loose ball in defence.' },
-      { key: '⇧', touch: '—', name: 'Sprint', desc: 'Hold to sprint. The stamina bar goes red and cuts you off when empty.' },
-      { key: 'C', touch: 'SWCH', name: 'Switch defender', desc: 'Take the next defender when you are defending.' },
-      { key: 'V', touch: 'CAM', name: 'Camera', desc: 'Cycle the six cameras, or press 1–6 to pick one.' },
+      { key: 'W A S D', touch: 'STICK', name: 'Run', when: 'W attacks the far try line. Keep the ball in front of you and pick a lane.' },
+      { key: 'SPACE', touch: 'GO', name: 'Pass backwards', when: 'When a defender closes on you. The ball must go behind the carrier — never forward.' },
+      { key: 'J', touch: 'LONG', name: 'Long pass', when: 'To beat a compressed line, or to find a winger when you are down to your last touch.' },
+      { key: 'Q', touch: 'STEP', name: 'Sidestep', when: 'One on one about 3 m from a defender — cut across him and go.' },
+      { key: 'E', touch: 'DUMMY', name: 'Dummy', when: 'Show the ball to freeze the line, then run into the gap you just made.' },
+      { key: 'K', touch: 'DIVE', name: 'Dive for the line', when: 'Inside the last five metres — a dive grounds the ball before a touch can land.' },
+      { key: 'SPACE', touch: 'GO', name: 'Quick play-the-ball', when: 'At your own restart: play it fast and catch defenders still walking back.' },
+      { key: 'SPACE', touch: 'GO', name: 'Dive on the loose ball', when: 'Defending — the moment the ball hits the ground near you.' },
+      { key: 'C', touch: 'SWCH', name: 'Switch defender', when: 'Defending: take the defender nearest the ball, then close the space.' },
+      { key: '⇧', touch: '—', name: 'Sprint', when: 'In the clear or chasing a break. It burns stamina, so pick your moment.' },
+      { key: 'V', touch: 'CAM', name: 'Camera', when: 'Any time — V cycles six angles, 1 to 6 picks one.' },
+      { key: 'P / ESC', touch: '❚❚', name: 'Pause', when: 'Freezes the screen where it stands, without leaving the match.' },
+    ];
+  }
+
+  tutorialTips() {
+    return [
+      'First set: take the tap, run straight, and pass backwards the moment the defence reaches you.',
+      'You get six touches a set — use the first four to make ground, then step or dummy on the last two.',
+      'No forward passes and no kicking. If there is no legal runner behind you, hold and step instead.',
+      'Touched? Stop on the mark. The roll ball is played from where the touch happened, not where the defender stood.',
+      'Defending: switch to the nearest defender, get square, and sprint to close the ball down.',
     ];
   }
 
@@ -767,8 +843,12 @@ export class UI {
         <div class="move-grid">
           ${moves.map((m) => `<div class="move">
             <div class="move-keys"><kbd>${m.key}</kbd><span class="touch-only">${m.touch}</span></div>
-            <div class="move-text"><b>${m.name}</b><span>${m.desc}</span></div>
+            <div class="move-text"><b>${m.name}</b><span>${m.when}</span></div>
           </div>`).join('')}
+        </div>
+        <div class="tut-tips">
+          <h3>What to do</h3>
+          ${this.tutorialTips().map((t) => `<div class="tut-tip">${t}</div>`).join('')}
         </div>
         <div class="rule"><span class="n">6</span><div><b>Six touches, then it's theirs.</b> Roll the ball backwards on the mark and the defence must retire five metres.</div></div>
         <label class="check"><input type="checkbox" id="tutCoach" ${this.settings.coach ? 'checked' : ''}> Show these key prompts during the match</label>
